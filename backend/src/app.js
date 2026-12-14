@@ -4,6 +4,8 @@ import helmet from "helmet";
 import { env } from "./config/env.js";
 import { errorHandler } from "./middleware/errorHandler.js";
 import { notFound } from "./middleware/notFound.js";
+import authRouter from "./routes/auth.js";
+import devTestRouter from "./routes/devTest.js";
 import healthRouter from "./routes/health.js";
 
 const app = express();
@@ -18,6 +20,11 @@ app.use(
 app.use(express.json());
 
 app.use("/api/health", healthRouter);
+app.use("/api/auth", authRouter);
+
+if (env.NODE_ENV === "development") {
+  app.use("/api/dev-test", devTestRouter);
+}
 
 app.use(notFound);
 app.use(errorHandler);
