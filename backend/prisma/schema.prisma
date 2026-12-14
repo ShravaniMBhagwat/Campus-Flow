@@ -5,3 +5,178 @@ generator client {
 datasource db {
   provider = "postgresql"
 }
+
+enum Role {
+  ADMIN
+  STAFF
+}
+
+enum JourneyStatus {
+  IN_PROGRESS
+  COMPLETED
+}
+
+enum JourneyStageStatus {
+  LOCKED
+  PENDING
+  COMPLETED
+}
+
+enum ActivityAction {
+  STAGE_COMPLETED
+  STAGE_RESET
+  CATEGORY_CHANGED
+}
+
+model Department {
+  id               Int               @id @default(autoincrement())
+  name             String            @unique
+  code             String            @unique
+  coordinatorPhone String?
+  stageLocations   StageLocation[]
+  users            User[]
+  students         AdmittedStudent[]
+}
+
+model Stage {
+  id                   Int             @id @default(autoincrement())
+  order                Int             @unique
+  name                 String
+  defaultLocation      String?
+  instructions         String?
+  isDepartmentSpecific Boolean         @default(false)
+  stageLocations       StageLocation[]
+  staffStages          StaffStage[]
+  journeyStages        JourneyStage[]
+  activityLogs         ActivityLog[]
+}
+
+model StageLocation {
+  id           Int        @id @default(autoincrement())
+  stageId      Int
+  departmentId Int
+  text         String
+  stage        Stage      @relation(fields: [stageId], references: [id], onDelete: Cascade)
+  department   Department @relation(fields: [departmentId], references: [id], onDelete: Cascade)
+
+  @@unique([stageId, departmentId])
+  @@index([departmentId])
+}
+
+model User {
+  id                     Int            @id @default(autoincrement())
+  name                   String
+  email                  String         @unique
+  passwordHash           String
+  role                   Role
+  departmentId           Int?
+  department             Department?    @relation(fields: [departmentId], references: [id], onDelete: SetNull)
+  isActive               Boolean        @default(true)
+  createdAt              DateTime       @default(now()) @db.Timestamptz
+  staffStages            StaffStage[]
+  completedJourneyStages JourneyStage[] @relation("CompletedByStaff")
+  performedActivities    ActivityLog[]  @relation("PerformedByUser")
+
+  @@index([departmentId])
+  @@index([role])
+}
+
+model StaffStage {
+  userId  Int
+  stageId Int
+  user    User  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  stage   Stage @relation(fields: [stageId], references: [id], onDelete: Cascade)
+
+  @@id([userId, stageId])
+  @@index([stageId])
+}
+
+model AdmissionCategory {
+  id       Int               @id @default(autoincrement())
+  name     String            @unique
+  students AdmittedStudent[]
+  journeys Journey[]
+}
+
+model AdmittedStudent {
+  id                Int                @id @default(autoincrement())
+  capNumber         String             @unique
+  name              String
+  course            String
+  departmentId      Int
+  department        Department         @relation(fields: [departmentId], references: [id], onDelete: Restrict)
+  categoryId        Int?
+  category          AdmissionCategory? @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+  admissionRound    String
+  mobile            String
+  email             String
+  failedVerifyCount Int                @default(0)
+  lockedUntil       DateTime?          @db.Timestamptz
+  importedAt        DateTime           @default(now()) @db.Timestamptz
+  journey           Journey?
+
+  @@index([departmentId])
+  @@index([categoryId])
+}
+
+model Journey {
+  id                Int                @id @default(autoincrement())
+  trackingId        String             @unique
+  admittedStudentId Int                @unique
+  admittedStudent   AdmittedStudent    @relation(fields: [admittedStudentId], references: [id], onDelete: Restrict)
+  categoryId        Int?
+  category          AdmissionCategory? @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+  status            JourneyStatus      @default(IN_PROGRESS)
+  createdAt         DateTime           @default(now()) @db.Timestamptz
+  completedAt       DateTime?          @db.Timestamptz
+  journeyStages     JourneyStage[]
+  activityLogs      ActivityLog[]
+
+  @@index([categoryId])
+  @@index([status])
+}
+
+model JourneyStage {
+  id            Int                @id @default(autoincrement())
+  journeyId     Int
+  journey       Journey            @relation(fields: [journeyId], references: [id], onDelete: Cascade)
+  stageId       Int
+  stage         Stage              @relation(fields: [stageId], references: [id], onDelete: Restrict)
+  status        JourneyStageStatus @default(LOCKED)
+  completedById Int?
+  completedBy   User?              @relation("CompletedByStaff", fields: [completedById], references: [id], onDelete: SetNull)
+  completedAt   DateTime?          @db.Timestamptz
+
+  @@unique([journeyId, stageId])
+  @@index([stageId])
+  @@index([completedById])
+  @@index([status])
+}
+
+// APPEND-ONLY: Never add update or delete code paths for ActivityLog.
+// Enforced by application convention here; DB-level enforcement can be added later
+// via a BEFORE UPDATE OR DELETE trigger or revoking UPDATE/DELETE grants from the app role.
+model ActivityLog {
+  id            Int            @id @default(autoincrement())
+  journeyId     Int
+  journey       Journey        @relation(fields: [journeyId], references: [id], onDelete: Restrict)
+  stageId       Int?
+  stage         Stage?         @relation(fields: [stageId], references: [id], onDelete: SetNull)
+  action        ActivityAction
+  previousValue String?
+  newValue      String
+  reason        String?
+  performedById Int
+  performedBy   User           @relation("PerformedByUser", fields: [performedById], references: [id], onDelete: Restrict)
+  createdAt     DateTime       @default(now()) @db.Timestamptz
+
+  @@index([journeyId, createdAt])
+  @@index([stageId])
+  @@index([performedById])
+}
+
+model Setting {
+  id    Int    @id @default(autoincrement())
+  key   String @unique
+  value String
+}

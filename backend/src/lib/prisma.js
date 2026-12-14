@@ -13,6 +13,11 @@ export const prisma =
   globalForPrisma.__prisma ??
   new PrismaClient({
     adapter,
+    omit: {
+      user: {
+        passwordHash: true,
+      },
+    },
   });
 
 if (env.NODE_ENV !== "production") {
