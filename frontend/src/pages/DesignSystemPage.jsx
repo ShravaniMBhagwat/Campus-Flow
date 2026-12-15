@@ -3,6 +3,7 @@ import {
   CheckCircle2,
   Clock,
   RefreshCw,
+  RotateCcw,
   Users,
 } from "lucide-react";
 import { useState } from "react";
@@ -25,10 +26,10 @@ import { ProgressBar } from "../components/ui/ProgressBar.jsx";
 import { RouteLine } from "../components/ui/RouteLine.jsx";
 import { SectionTitle } from "../components/ui/SectionTitle.jsx";
 import { SegmentedControl } from "../components/ui/SegmentedControl.jsx";
-import { Skeleton } from "../components/ui/Skeleton.jsx";
 import { Spinner } from "../components/ui/Spinner.jsx";
 import { StatusBadge } from "../components/ui/StatusBadge.jsx";
 import { TextField } from "../components/ui/TextField.jsx";
+import { useToast } from "../components/ui/Toast.jsx";
 import { TrackingId } from "../components/ui/TrackingId.jsx";
 import { ADMISSION_STAGES } from "../data/stages.js";
 import { useDocumentTitle } from "../hooks/useDocumentTitle.js";
@@ -98,11 +99,17 @@ const SAMPLE_ROUTE_STOPS = ADMISSION_STAGES.slice(0, 5).map((s, idx) => ({
 
 export default function DesignSystemPage() {
   useDocumentTitle("Design System (Dev)");
+  const { showToast } = useToast();
   const [segmentValue, setSegmentValue] = useState("table");
   const [tableState, setTableState] = useState("populated");
   const [searchQuery, setSearchQuery] = useState("");
   const [deptFilter, setDeptFilter] = useState("all");
   const [previewCollapsed, setPreviewCollapsed] = useState(false);
+  const [previewActiveTo, setPreviewActiveTo] = useState("/admin");
+  const [motionReplayKey, setMotionReplayKey] = useState(0);
+  const [reducedPreview, setReducedPreview] = useState(false);
+  const [demoBadgeStatus, setDemoBadgeStatus] = useState("locked");
+  const [loadingBtnDemo, setLoadingBtnDemo] = useState(false);
 
   const filteredRows = SAMPLE_ROWS.filter((row) => {
     const matchesSearch =
@@ -117,17 +124,16 @@ export default function DesignSystemPage() {
     <div className="min-h-screen bg-canvas-tinted">
       <header className="sticky top-0 z-20 border-b border-border bg-surface">
         <div className="mx-auto flex max-w-[1280px] items-center justify-between px-4 py-3 md:px-6">
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-3 min-w-0">
             <BrandMark compact />
-            <MonoTag variant="info">DEV DESIGN SHEET</MonoTag>
+            <span className="hidden sm:inline-flex">
+              <MonoTag variant="info">DEV DESIGN SHEET</MonoTag>
+            </span>
           </div>
-          <Link
-            to="/"
-            className="inline-flex min-h-[44px] items-center gap-1.5 rounded-control border border-border-strong bg-surface px-3 text-sm font-medium text-ink hover:bg-surface-subtle transition-colors duration-150"
-          >
+          <Button as={Link} to="/" variant="secondary" size="sm" className="whitespace-nowrap">
             <ArrowLeft size={16} strokeWidth={1.75} aria-hidden="true" />
             <span>Back to app</span>
-          </Link>
+          </Button>
         </div>
       </header>
 
@@ -501,7 +507,8 @@ export default function DesignSystemPage() {
                   user={{ name: "Sample Coordinator", role: "ADMIN" }}
                   onLogout={() => {}}
                   staticLinks
-                  activeTo="/admin"
+                  activeTo={previewActiveTo}
+                  onPreviewSelect={setPreviewActiveTo}
                 />
               </div>
               <div className="flex-1 bg-canvas-tinted p-5">
@@ -509,8 +516,8 @@ export default function DesignSystemPage() {
                   Interactive ({previewCollapsed ? "Collapsed 72px" : "Expanded 248px"})
                 </p>
                 <p className="mt-2 text-sm text-ink">
-                  Use the sidebar toggle button to switch between expanded labels
-                  and the accessible 72px icon rail.
+                  Click any navigation item or toggle collapse to observe the
+                  sliding amber active marker and 200ms rail transition.
                 </p>
               </div>
             </div>
@@ -538,6 +545,195 @@ export default function DesignSystemPage() {
                   Every icon retains its accessible name via aria-label and hover
                   title, and the footer reflects real Server unreachable status.
                 </p>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        {/* Motion System Section */}
+        <section
+          id="motion-section"
+          className={`space-y-5 ${reducedPreview ? "reduce-motion-preview" : ""}`}
+        >
+          <SectionTitle
+            title="Motion System"
+            description="120–300ms transform/opacity feedback, entrance stagger, KPI count-up, status flash, sliding thumb, and Toast notifications."
+            actions={
+              <div className="flex flex-wrap items-center gap-2">
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  aria-pressed={reducedPreview}
+                  onClick={() => setReducedPreview((prev) => !prev)}
+                >
+                  {reducedPreview ? "Reduced Motion: ON" : "Preview Reduced Motion"}
+                </Button>
+                <Button
+                  variant="primary"
+                  size="sm"
+                  onClick={() => setMotionReplayKey((k) => k + 1)}
+                >
+                  <RotateCcw size={15} strokeWidth={1.75} aria-hidden="true" />
+                  <span>Replay</span>
+                </Button>
+              </div>
+            }
+          />
+
+          <div
+            key={motionReplayKey}
+            className="grid gap-4 lg:grid-cols-2"
+          >
+            {/* Entrance Stagger + Constant-Width Button */}
+            <div className="rounded-panel border border-border bg-surface p-5 shadow-card space-y-4">
+              <p className="font-mono text-[11px] font-medium uppercase tracking-wider text-muted">
+                .reveal + .stagger (40ms step) &amp; Constant-Width Loading
+              </p>
+              <div className="space-y-2">
+                {["01 Reception", "02 Seat Acceptance / FC", "03 Original Documents", "04 Scholarship Verification"].map(
+                  (label, i) => (
+                    <div
+                      key={label}
+                      style={{ "--i": i }}
+                      className="reveal stagger rounded-control border border-border bg-surface-subtle px-3 py-2 font-mono text-xs text-ink"
+                    >
+                      {label}
+                    </div>
+                  ),
+                )}
+              </div>
+              <div className="flex flex-wrap items-center gap-3 pt-1">
+                <Button
+                  variant="primary"
+                  loading={loadingBtnDemo}
+                  onClick={() => {
+                    setLoadingBtnDemo(true);
+                    setTimeout(() => setLoadingBtnDemo(false), 1200);
+                  }}
+                >
+                  Test Loading Crossfade
+                </Button>
+              </div>
+            </div>
+
+            {/* KPI Count-Up & ProgressBar Draw */}
+            <div className="space-y-4">
+              <div className="grid gap-4 sm:grid-cols-2">
+                <KpiTile
+                  label="Animated Count-Up"
+                  value={1200}
+                  icon={Users}
+                  tone="brand"
+                  accent="brand"
+                  caption="600ms ease-out numeric count"
+                  reducedMotionOverride={reducedPreview}
+                />
+                <KpiTile
+                  label="Em Dash (Static)"
+                  noData
+                  icon={Clock}
+                  accent="locked"
+                  caption="No count-up on em dash"
+                  reducedMotionOverride={reducedPreview}
+                />
+              </div>
+              <div className="rounded-panel border border-border bg-surface p-4 shadow-card space-y-2">
+                <p className="font-mono text-[11px] font-medium uppercase tracking-wider text-muted">
+                  ProgressBar Mount Draw (0 &rarr; 64%)
+                </p>
+                <ProgressBar
+                  value={64}
+                  status="current"
+                  label="Sample motion progress"
+                  showValue
+                  reducedMotionOverride={reducedPreview}
+                />
+              </div>
+            </div>
+          </div>
+
+          {/* RouteLine Draw-In & Pulse */}
+          <div className="rounded-panel border border-border bg-surface p-5 shadow-card space-y-3">
+            <p className="font-mono text-[11px] font-medium uppercase tracking-wider text-muted">
+              RouteLine Draw-In &amp; Current Stop Pulse
+            </p>
+            <RouteLine
+              key={`route-motion-${motionReplayKey}`}
+              stops={SAMPLE_ROUTE_STOPS}
+              orientation="horizontal"
+              theme="light"
+              stagger
+              animateDraw
+              reducedMotionOverride={reducedPreview}
+            />
+          </div>
+
+          {/* StatusBadge Flash + Toast Triggers */}
+          <div className="grid gap-4 lg:grid-cols-2">
+            <div className="rounded-panel border border-border bg-surface p-5 shadow-card space-y-3">
+              <p className="font-mono text-[11px] font-medium uppercase tracking-wider text-muted">
+                StatusBadge Change Highlight Flash
+              </p>
+              <div className="flex flex-wrap items-center gap-3">
+                <StatusBadge variant={demoBadgeStatus} />
+                <SegmentedControl
+                  label="Demo badge status"
+                  value={demoBadgeStatus}
+                  onChange={setDemoBadgeStatus}
+                  options={[
+                    { value: "locked", label: "Locked" },
+                    { value: "current", label: "Current" },
+                    { value: "done", label: "Done" },
+                    { value: "error", label: "Error" },
+                  ]}
+                />
+              </div>
+            </div>
+
+            <div className="rounded-panel border border-border bg-surface p-5 shadow-card space-y-3">
+              <p className="font-mono text-[11px] font-medium uppercase tracking-wider text-muted">
+                Toast Notifications (5s Auto-Dismiss, Hover Pauses)
+              </p>
+              <div className="flex flex-wrap items-center gap-2.5">
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  onClick={() =>
+                    showToast({
+                      variant: "success",
+                      title: "Stage verified",
+                      message: "Sample student moved to Stage 4.",
+                    })
+                  }
+                >
+                  Success Toast
+                </Button>
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  onClick={() =>
+                    showToast({
+                      variant: "info",
+                      title: "Counter updated",
+                      message: "Queue refreshed cleanly.",
+                    })
+                  }
+                >
+                  Info Toast
+                </Button>
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  onClick={() =>
+                    showToast({
+                      variant: "error",
+                      title: "Action blocked",
+                      message: "Could not verify sample record.",
+                    })
+                  }
+                >
+                  Error Toast
+                </Button>
               </div>
             </div>
           </div>

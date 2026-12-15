@@ -36,11 +36,22 @@ export function Button({
       type={isButton ? type : undefined}
       disabled={isButton ? isDisabled : undefined}
       aria-busy={loading || undefined}
-      className={`inline-flex items-center justify-center gap-2 rounded-control font-medium transition-all duration-150 active:scale-[0.98] disabled:active:scale-100 cursor-pointer disabled:cursor-not-allowed disabled:opacity-55 ${VARIANT_CLASSES[variant]} ${SIZE_CLASSES[size]} ${className}`}
+      className={`relative inline-flex items-center justify-center rounded-control font-medium transition-[background-color,border-color,color,opacity,transform] duration-150 active:scale-[0.98] disabled:active:scale-100 cursor-pointer disabled:cursor-not-allowed disabled:opacity-55 ${VARIANT_CLASSES[variant]} ${SIZE_CLASSES[size]} ${className}`}
       {...rest}
     >
-      {loading && <Spinner size={16} label="Processing" className="text-current" />}
-      {children}
+      {/* Keep label in flow at opacity-0 while loading so button width never jumps */}
+      <span
+        className={`inline-flex items-center justify-center gap-2 transition-opacity duration-150 ${
+          loading ? "opacity-0" : "opacity-100"
+        }`}
+      >
+        {children}
+      </span>
+      {loading && (
+        <span className="absolute inset-0 flex items-center justify-center">
+          <Spinner size={16} label="Processing" className="text-current" />
+        </span>
+      )}
     </Component>
   );
 }

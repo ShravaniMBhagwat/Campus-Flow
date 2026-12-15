@@ -1,3 +1,5 @@
+import { useEffect, useState } from "react";
+import { useReducedMotion } from "../../hooks/useReducedMotion.js";
 import { IconTile } from "./IconTile.jsx";
 import { ProgressBar } from "./ProgressBar.jsx";
 
@@ -9,6 +11,15 @@ const ACCENT_BORDER = {
   locked: "border-l-4 border-l-bar-locked",
 };
 
+function parseNumericTarget(value) {
+  if (typeof value === "number" && Number.isFinite(value)) return value;
+  if (typeof value === "string") {
+    const cleaned = value.replace(/,/g, "").trim();
+    if (/^\d+$/.test(cleaned)) return Number(cleaned);
+  }
+  return null;
+}
+
 export function KpiTile({
   label,
   value,
@@ -18,8 +29,48 @@ export function KpiTile({
   accent,
   progress,
   noData = false,
+  reducedMotionOverride = false,
 }) {
-  const displayValue = noData || value === undefined || value === null ? "—" : value;
+  const osReduced = useReducedMotion();
+  const isReduced = osReduced || reducedMotionOverride;
+  const numericTarget = noData ? null : parseNumericTarget(value);
+
+  const [displayCount, setDisplayCount] = useState(() =>
+    numericTarget !== null && isReduced ? numericTarget : 0,
+  );
+
+  useEffect(() => {
+    if (numericTarget === null) return undefined;
+    if (isReduced) {
+      setDisplayCount(numericTarget);
+      return undefined;
+    }
+
+    let rafId = null;
+    const duration = 600;
+    const start = performance.now();
+
+    function step(now) {
+      const t = Math.min(1, (now - start) / duration);
+      // Cubic ease-out matching --ease-out feel
+      const eased = 1 - Math.pow(1 - t, 3);
+      setDisplayCount(Math.round(eased * numericTarget));
+      if (t < 1) {
+        rafId = requestAnimationFrame(step);
+      }
+    }
+
+    setDisplayCount(0);
+    rafId = requestAnimationFrame(step);
+    return () => cancelAnimationFrame(rafId);
+  }, [numericTarget, isReduced]);
+
+  const renderedValue =
+    noData || value === undefined || value === null
+      ? "—"
+      : numericTarget !== null
+        ? displayCount.toLocaleString("en-IN")
+        : value;
 
   return (
     <div
@@ -38,7 +89,7 @@ export function KpiTile({
               noData ? "text-muted" : "text-ink"
             }`}
           >
-            {displayValue}
+            {renderedValue}
           </p>
           {caption && (
             <p className="mt-2 text-xs text-muted leading-snug">{caption}</p>
@@ -52,6 +103,7 @@ export function KpiTile({
             value={progress}
             status={tone === "neutral" ? "locked" : tone}
             label={`${label} progress`}
+            reducedMotionOverride={reducedMotionOverride}
           />
         </div>
       )}

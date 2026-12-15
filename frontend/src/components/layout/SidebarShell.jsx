@@ -6,9 +6,16 @@ import {
   PanelLeftOpen,
   X,
 } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import { NavLink, useLocation } from "react-router";
 import { useAuth } from "../../context/AuthContext.jsx";
+import { useReducedMotion } from "../../hooks/useReducedMotion.js";
 import { getHealth } from "../../lib/api.js";
 import { BrandMark } from "../brand/BrandMark.jsx";
 import { MonoTag } from "../ui/MonoTag.jsx";
@@ -55,7 +62,45 @@ export function SidebarNavPanel({
   closeButton,
   staticLinks = false,
   activeTo,
+  onPreviewSelect,
 }) {
+  const location = useLocation();
+  const navRef = useRef(null);
+  const itemRefs = useRef(new Map());
+  const [indicator, setIndicator] = useState({ top: 0, height: 0, ready: false });
+
+  const resolvedActivePath = staticLinks ? activeTo : location.pathname;
+
+  const updateIndicator = useCallback(() => {
+    const navEl = navRef.current;
+    const activeEl = itemRefs.current.get(resolvedActivePath);
+    if (!navEl || !activeEl) {
+      setIndicator((prev) => ({ ...prev, ready: false }));
+      return;
+    }
+
+    const navRect = navEl.getBoundingClientRect();
+    const itemRect = activeEl.getBoundingClientRect();
+    setIndicator({
+      top: itemRect.top - navRect.top + navEl.scrollTop + 6,
+      height: Math.max(24, itemRect.height - 12),
+      ready: true,
+    });
+  }, [resolvedActivePath]);
+
+  useLayoutEffect(() => {
+    updateIndicator();
+  }, [updateIndicator, collapsed]);
+
+  useEffect(() => {
+    if (typeof ResizeObserver === "undefined" || !navRef.current) {
+      return undefined;
+    }
+    const observer = new ResizeObserver(() => updateIndicator());
+    observer.observe(navRef.current);
+    return () => observer.disconnect();
+  }, [updateIndicator]);
+
   return (
     <div className="flex h-full flex-col bg-chrome-950 text-on-chrome">
       {/* Brand + Collapse Header */}
@@ -90,20 +135,35 @@ export function SidebarNavPanel({
 
       {/* Navigation Sections */}
       <nav
+        ref={navRef}
         aria-label={navLabel}
-        className="flex-1 overflow-y-auto px-2.5 py-5"
+        className="relative flex-1 overflow-y-auto px-2.5 py-5"
       >
+        {/* Sliding active signal bar */}
+        {indicator.ready && (
+          <span
+            aria-hidden="true"
+            style={{
+              height: `${indicator.height}px`,
+              transform: `translateY(${indicator.top}px)`,
+            }}
+            className="pointer-events-none absolute left-2.5 top-0 z-10 w-[3px] rounded-full bg-signal transition-[transform,height] duration-150 ease-[var(--ease-out)]"
+          />
+        )}
+
         <div className="space-y-6">
           {sections.map((section, sectionIdx) => (
             <div key={section.label}>
-              {!collapsed ? (
-                <p className="px-2.5 font-mono text-[11px] font-medium uppercase tracking-wider text-on-chrome-muted">
-                  {section.label}
-                </p>
-              ) : (
-                sectionIdx > 0 && (
-                  <hr className="mx-2 mb-3 border-chrome-700" />
-                )
+              <p
+                aria-hidden={collapsed || undefined}
+                className={`px-2.5 font-mono text-[11px] font-medium uppercase tracking-wider text-on-chrome-muted transition-opacity duration-150 ${
+                  collapsed ? "sr-only" : "opacity-100"
+                }`}
+              >
+                {section.label}
+              </p>
+              {collapsed && sectionIdx > 0 && (
+                <hr className="mx-2 mb-3 border-chrome-700" />
               )}
 
               <ul className="mt-2 space-y-1">
@@ -114,16 +174,21 @@ export function SidebarNavPanel({
                     const isActive = item.to === activeTo;
                     return (
                       <li key={item.to}>
-                        <span
+                        <button
+                          type="button"
+                          ref={(el) => {
+                            if (el) itemRefs.current.set(item.to, el);
+                          }}
                           aria-label={item.label}
                           title={collapsed ? item.label : undefined}
                           aria-current={isActive ? "page" : undefined}
-                          className={`flex min-h-[44px] items-center rounded-control border-l-[3px] px-2.5 py-2 text-sm transition-colors duration-150 ${
+                          onClick={() => onPreviewSelect?.(item.to)}
+                          className={`focus-dark flex min-h-[44px] w-full items-center rounded-control px-3 py-2 text-sm transition-colors duration-150 cursor-pointer ${
                             collapsed ? "justify-center" : "justify-between gap-2.5"
                           } ${
                             isActive
-                              ? "border-signal bg-chrome-900 font-medium text-on-chrome"
-                              : "border-transparent text-on-chrome-muted"
+                              ? "bg-chrome-900 font-medium text-on-chrome"
+                              : "text-on-chrome-muted hover:bg-chrome-900/70 hover:text-on-chrome"
                           }`}
                         >
                           <span className="flex items-center gap-3 min-w-0">
@@ -133,16 +198,20 @@ export function SidebarNavPanel({
                               className={isActive ? "text-signal shrink-0" : "shrink-0"}
                               aria-hidden="true"
                             />
-                            {!collapsed && (
-                              <span className="truncate">{item.label}</span>
-                            )}
+                            <span
+                              className={`truncate transition-opacity duration-150 ${
+                                collapsed ? "sr-only opacity-0" : "opacity-100"
+                              }`}
+                            >
+                              {item.label}
+                            </span>
                           </span>
                           {!collapsed && item.tag && (
                             <MonoTag variant="soon" tone="dark">
                               {item.tag}
                             </MonoTag>
                           )}
-                        </span>
+                        </button>
                       </li>
                     );
                   }
@@ -150,20 +219,23 @@ export function SidebarNavPanel({
                   return (
                     <li key={item.to}>
                       <NavLink
+                        ref={(el) => {
+                          if (el) itemRefs.current.set(item.to, el);
+                        }}
                         to={item.to}
                         end={item.end}
                         onClick={onNavigate}
                         aria-label={item.label}
                         title={collapsed ? item.label : undefined}
                         className={({ isActive }) =>
-                          `focus-dark flex min-h-[44px] items-center rounded-control border-l-[3px] px-2.5 py-2 text-sm transition-colors duration-150 ${
+                          `focus-dark flex min-h-[44px] items-center rounded-control px-3 py-2 text-sm transition-colors duration-150 ${
                             collapsed
                               ? "justify-center"
                               : "justify-between gap-2.5"
                           } ${
                             isActive
-                              ? "border-signal bg-chrome-900 font-medium text-on-chrome"
-                              : "border-transparent text-on-chrome-muted hover:bg-chrome-900/70 hover:text-on-chrome"
+                              ? "bg-chrome-900 font-medium text-on-chrome"
+                              : "text-on-chrome-muted hover:bg-chrome-900/70 hover:text-on-chrome"
                           }`
                         }
                       >
@@ -178,9 +250,13 @@ export function SidebarNavPanel({
                                 }
                                 aria-hidden="true"
                               />
-                              {!collapsed && (
-                                <span className="truncate">{item.label}</span>
-                              )}
+                              <span
+                                className={`truncate transition-opacity duration-150 ${
+                                  collapsed ? "sr-only opacity-0" : "opacity-100"
+                                }`}
+                              >
+                                {item.label}
+                              </span>
                             </span>
                             {!collapsed && item.tag && (
                               <MonoTag variant="soon" tone="dark">
@@ -308,8 +384,11 @@ export function SidebarShell({
 }) {
   const { user, logout } = useAuth();
   const location = useLocation();
+  const isReducedMotion = useReducedMotion();
+
   const [collapsed, setCollapsed] = useState(false);
-  const [drawerOpen, setDrawerOpen] = useState(false);
+  const [drawerMounted, setDrawerMounted] = useState(false);
+  const [drawerVisible, setDrawerVisible] = useState(false);
   const [serverStatus, setServerStatus] = useState("checking");
   const [lastCheckedAt, setLastCheckedAt] = useState(null);
   const [istClock, setIstClock] = useState(() => formatIstNow());
@@ -317,6 +396,7 @@ export function SidebarShell({
   const menuButtonRef = useRef(null);
   const drawerRef = useRef(null);
   const closeButtonRef = useRef(null);
+  const closeTimerRef = useRef(null);
 
   useEffect(() => {
     let active = true;
@@ -351,16 +431,40 @@ export function SidebarShell({
     return () => clearInterval(timer);
   }, []);
 
+  useEffect(() => () => clearTimeout(closeTimerRef.current), []);
+
+  const openDrawer = useCallback(() => {
+    clearTimeout(closeTimerRef.current);
+    setDrawerMounted(true);
+    requestAnimationFrame(() => {
+      requestAnimationFrame(() => setDrawerVisible(true));
+    });
+  }, []);
+
+  const closeDrawer = useCallback(
+    (restoreFocus = true) => {
+      setDrawerVisible(false);
+      const delay = isReducedMotion ? 0 : 220;
+      clearTimeout(closeTimerRef.current);
+      closeTimerRef.current = setTimeout(() => {
+        setDrawerMounted(false);
+        if (restoreFocus) {
+          menuButtonRef.current?.focus();
+        }
+      }, delay);
+    },
+    [isReducedMotion],
+  );
+
   useEffect(() => {
-    if (!drawerOpen) return;
+    if (!drawerMounted) return undefined;
 
     closeButtonRef.current?.focus();
 
     function handleKeyDown(event) {
       if (event.key === "Escape") {
         event.preventDefault();
-        setDrawerOpen(false);
-        menuButtonRef.current?.focus();
+        closeDrawer(true);
         return;
       }
 
@@ -385,12 +489,7 @@ export function SidebarShell({
 
     document.addEventListener("keydown", handleKeyDown);
     return () => document.removeEventListener("keydown", handleKeyDown);
-  }, [drawerOpen]);
-
-  function closeDrawer() {
-    setDrawerOpen(false);
-    menuButtonRef.current?.focus();
-  }
+  }, [drawerMounted, closeDrawer]);
 
   return (
     <div className="min-h-screen bg-canvas-tinted md:flex">
@@ -398,7 +497,7 @@ export function SidebarShell({
 
       {/* Desktop persistent dark-chrome sidebar */}
       <aside
-        className={`hidden md:block md:shrink-0 md:border-r md:border-chrome-700 transition-[width] duration-200 ${
+        className={`hidden md:block md:shrink-0 md:border-r md:border-chrome-700 transition-[width] duration-200 ease-[var(--ease-out)] ${
           collapsed ? "md:w-[72px]" : "md:w-[264px]"
         }`}
       >
@@ -426,8 +525,8 @@ export function SidebarShell({
                 ref={menuButtonRef}
                 type="button"
                 aria-label="Open navigation menu"
-                aria-expanded={drawerOpen}
-                onClick={() => setDrawerOpen(true)}
+                aria-expanded={drawerMounted && drawerVisible}
+                onClick={openDrawer}
                 className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-control border border-border-strong bg-surface text-ink hover:bg-surface-subtle transition-colors duration-150 cursor-pointer md:hidden"
               >
                 <Menu size={20} strokeWidth={1.75} aria-hidden="true" />
@@ -456,20 +555,24 @@ export function SidebarShell({
           </div>
         </header>
 
-        {/* Mobile Drawer */}
-        {drawerOpen && (
+        {/* Mobile Drawer with slide & backdrop fade */}
+        {drawerMounted && (
           <div className="fixed inset-0 z-40 flex md:hidden">
             <div
-              className="fixed inset-0 bg-chrome-950/50"
+              className={`fixed inset-0 bg-chrome-950/50 transition-opacity duration-[220ms] ease-[var(--ease-out)] ${
+                drawerVisible ? "opacity-100" : "opacity-0"
+              }`}
               aria-hidden="true"
-              onClick={closeDrawer}
+              onClick={() => closeDrawer(true)}
             />
             <aside
               ref={drawerRef}
               role="dialog"
               aria-modal="true"
               aria-label={navLabel}
-              className="relative z-10 h-full w-[272px] max-w-[85vw] border-r border-chrome-700 bg-chrome-950 shadow-float"
+              className={`relative z-10 h-full w-[272px] max-w-[85vw] border-r border-chrome-700 bg-chrome-950 shadow-float transition-transform duration-[220ms] ease-[var(--ease-out)] ${
+                drawerVisible ? "translate-x-0" : "-translate-x-full"
+              }`}
             >
               <SidebarNavPanel
                 sections={sections}
@@ -478,13 +581,13 @@ export function SidebarShell({
                 lastCheckedAt={lastCheckedAt}
                 user={user}
                 onLogout={logout}
-                onNavigate={() => setDrawerOpen(false)}
+                onNavigate={() => closeDrawer(false)}
                 closeButton={
                   <button
                     ref={closeButtonRef}
                     type="button"
                     aria-label="Close navigation menu"
-                    onClick={closeDrawer}
+                    onClick={() => closeDrawer(true)}
                     className="focus-dark inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-control border border-chrome-outline bg-chrome-900 text-on-chrome-muted hover:text-on-chrome transition-colors duration-150 cursor-pointer"
                   >
                     <X size={18} strokeWidth={1.75} aria-hidden="true" />
@@ -495,10 +598,7 @@ export function SidebarShell({
           </div>
         )}
 
-        <main
-          id="main-content"
-          className="flex-1 p-4 md:p-6"
-        >
+        <main id="main-content" className="flex-1 p-4 md:p-6">
           <div
             key={location.pathname}
             className="mx-auto max-w-[1280px] animate-page-enter"

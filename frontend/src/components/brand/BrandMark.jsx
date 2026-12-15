@@ -56,7 +56,7 @@ export function BrandMark({
       </svg>
 
       {!iconOnly && (
-        <span className="flex flex-col leading-none">
+        <span className="flex flex-col leading-none whitespace-nowrap">
           <span
             className={`font-semibold tracking-tight ${
               compact ? "text-base" : "text-[17px]"

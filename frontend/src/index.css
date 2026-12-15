@@ -73,6 +73,14 @@
     0 4px 12px rgb(15 34 54 / 0.1), 0 16px 32px -12px rgb(15 34 54 / 0.18);
 }
 
+:root {
+  --dur-fast: 120ms;
+  --dur-base: 180ms;
+  --dur-slow: 300ms;
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
+}
+
 @layer base {
   html,
   body {
@@ -119,7 +127,7 @@
 @keyframes page-enter {
   from {
     opacity: 0;
-    transform: translateY(6px);
+    transform: translateY(8px);
   }
   to {
     opacity: 1;
@@ -128,13 +136,134 @@
 }
 
 .animate-page-enter {
-  animation: page-enter 180ms cubic-bezier(0.2, 0, 0, 1) both;
+  animation: page-enter var(--dur-base) var(--ease-out) both;
+}
+
+@keyframes reveal-up {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.reveal {
+  animation: reveal-up var(--dur-base) var(--ease-out) both;
+}
+
+.stagger {
+  animation-delay: calc(min(var(--i, 0), 8) * 40ms);
 }
 
 @keyframes stop-reveal {
   from {
     opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.animate-stop-reveal {
+  animation: stop-reveal 220ms var(--ease-out) both;
+}
+
+@keyframes stop-ring-pop {
+  0% {
+    opacity: 0;
+    transform: scale(0.75);
+  }
+  60% {
+    opacity: 1;
+    transform: scale(1.08);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+.animate-stop-pop {
+  animation: stop-ring-pop 280ms var(--ease-out) both;
+}
+
+@keyframes signal-pulse {
+  0%,
+  100% {
+    transform: scale(1);
+    opacity: 0.55;
+  }
+  50% {
+    transform: scale(1.65);
+    opacity: 0;
+  }
+}
+
+.animate-signal-ring {
+  animation: signal-pulse 2s var(--ease-in-out) infinite;
+}
+
+@keyframes route-draw {
+  from {
+    stroke-dashoffset: var(--route-length, 1200);
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+.animate-route-draw {
+  stroke-dasharray: var(--route-length, 1200);
+  animation: route-draw 1600ms var(--ease-out) both;
+}
+
+@keyframes form-shake {
+  0%,
+  100% {
+    transform: translateX(0);
+  }
+  20% {
     transform: translateX(-6px);
+  }
+  40% {
+    transform: translateX(6px);
+  }
+  60% {
+    transform: translateX(-4px);
+  }
+  80% {
+    transform: translateX(4px);
+  }
+}
+
+.animate-form-shake {
+  animation: form-shake 280ms var(--ease-out);
+}
+
+@keyframes status-flash {
+  0% {
+    opacity: 0.55;
+    transform: scale(1.04);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+.animate-status-flash {
+  animation: status-flash 300ms var(--ease-out);
+}
+
+@keyframes toast-slide-in {
+  from {
+    opacity: 0;
+    transform: translateX(16px);
   }
   to {
     opacity: 1;
@@ -142,22 +271,8 @@
   }
 }
 
-.animate-stop-reveal {
-  animation: stop-reveal 260ms cubic-bezier(0.2, 0, 0, 1) both;
-}
-
-@keyframes signal-pulse {
-  0%,
-  100% {
-    box-shadow: 0 0 0 0 rgb(245 179 36 / 0.45);
-  }
-  50% {
-    box-shadow: 0 0 0 5px rgb(245 179 36 / 0);
-  }
-}
-
-.animate-signal-pulse {
-  animation: signal-pulse 2.2s ease-in-out infinite;
+.animate-toast-in {
+  animation: toast-slide-in var(--dur-base) var(--ease-out) both;
 }
 
 @keyframes shimmer {
@@ -186,6 +301,26 @@
   *::after {
     transition-duration: 0.01ms !important;
     animation-duration: 0.01ms !important;
+    animation-delay: 0ms !important;
     animation-iteration-count: 1 !important;
   }
+
+  .animate-signal-ring {
+    animation: none !important;
+    opacity: 0.35;
+  }
+}
+
+.reduce-motion-preview *,
+.reduce-motion-preview *::before,
+.reduce-motion-preview *::after {
+  transition-duration: 0.01ms !important;
+  animation-duration: 0.01ms !important;
+  animation-delay: 0ms !important;
+  animation-iteration-count: 1 !important;
+}
+
+.reduce-motion-preview .animate-signal-ring {
+  animation: none !important;
+  opacity: 0.35;
 }

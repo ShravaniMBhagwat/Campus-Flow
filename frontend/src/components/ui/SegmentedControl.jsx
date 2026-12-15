@@ -1,4 +1,4 @@
-import { useRef } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 
 export function SegmentedControl({
   options,
@@ -6,7 +6,35 @@ export function SegmentedControl({
   onChange,
   label = "View selector",
 }) {
+  const containerRef = useRef(null);
   const buttonRefs = useRef([]);
+  const [thumb, setThumb] = useState({ left: 0, width: 0, ready: false });
+
+  const updateThumb = useCallback(() => {
+    const activeIndex = options.findIndex((opt) => opt.value === value);
+    const activeBtn = buttonRefs.current[activeIndex];
+    const container = containerRef.current;
+    if (!activeBtn || !container) return;
+
+    setThumb({
+      left: activeBtn.offsetLeft,
+      width: activeBtn.offsetWidth,
+      ready: true,
+    });
+  }, [options, value]);
+
+  useLayoutEffect(() => {
+    updateThumb();
+  }, [updateThumb]);
+
+  useEffect(() => {
+    if (typeof ResizeObserver === "undefined" || !containerRef.current) {
+      return undefined;
+    }
+    const observer = new ResizeObserver(() => updateThumb());
+    observer.observe(containerRef.current);
+    return () => observer.disconnect();
+  }, [updateThumb]);
 
   function handleKeyDown(event, index) {
     let nextIndex = null;
@@ -30,10 +58,22 @@ export function SegmentedControl({
 
   return (
     <div
+      ref={containerRef}
       role="radiogroup"
       aria-label={label}
-      className="inline-flex items-center rounded-control border border-border-strong bg-surface-subtle p-1"
+      className="relative inline-flex items-center rounded-control border border-border-strong bg-surface-subtle p-1"
     >
+      {thumb.ready && (
+        <span
+          aria-hidden="true"
+          className="pointer-events-none absolute top-1 bottom-1 left-0 rounded-tag bg-surface shadow-card transition-[transform,width] duration-150 ease-[var(--ease-out)]"
+          style={{
+            width: `${thumb.width}px`,
+            transform: `translateX(${thumb.left}px)`,
+          }}
+        />
+      )}
+
       {options.map((option, index) => {
         const selected = option.value === value;
         return (
@@ -48,10 +88,8 @@ export function SegmentedControl({
             tabIndex={selected ? 0 : -1}
             onClick={() => onChange?.(option.value)}
             onKeyDown={(e) => handleKeyDown(e, index)}
-            className={`min-h-[44px] rounded-tag px-3.5 py-1.5 text-sm font-medium transition-all duration-150 cursor-pointer ${
-              selected
-                ? "bg-surface text-ink shadow-card"
-                : "text-muted hover:text-ink"
+            className={`relative z-10 min-h-[44px] rounded-tag px-3.5 py-1.5 text-sm font-medium transition-colors duration-150 cursor-pointer ${
+              selected ? "text-ink" : "text-muted hover:text-ink"
             }`}
           >
             {option.label}

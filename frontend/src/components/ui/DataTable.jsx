@@ -1,5 +1,5 @@
 import { ArrowDown, ArrowUp, ArrowUpDown } from "lucide-react";
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { EmptyState } from "./EmptyState.jsx";
 import { Skeleton } from "./Skeleton.jsx";
 
@@ -16,6 +16,7 @@ export function DataTable({
 }) {
   const [sort, setSort] = useState(initialSort);
   const [sortAnnouncement, setSortAnnouncement] = useState("");
+  const animatedOnceRef = useRef(false);
 
   const sortedRows = useMemo(() => {
     if (!sort?.key || rows.length === 0) return rows;
@@ -35,6 +36,11 @@ export function DataTable({
       return String(av).localeCompare(String(bv)) * factor;
     });
   }, [columns, rows, sort]);
+
+  const shouldStaggerRows = !loading && sortedRows.length > 0 && !animatedOnceRef.current;
+  if (shouldStaggerRows) {
+    animatedOnceRef.current = true;
+  }
 
   function toggleSort(col) {
     if (!col.sortable) return;
@@ -89,27 +95,28 @@ export function DataTable({
                         }`}
                       >
                         <span>{col.label}</span>
-                        {isSorted ? (
-                          sort.dir === "asc" ? (
-                            <ArrowUp
-                              size={14}
-                              strokeWidth={1.75}
-                              aria-hidden="true"
-                            />
+                        <span
+                          aria-hidden="true"
+                          className={`inline-flex transition-transform duration-150 ${
+                            isSorted && sort.dir === "desc"
+                              ? "rotate-180"
+                              : "rotate-0"
+                          }`}
+                        >
+                          {isSorted ? (
+                            sort.dir === "asc" ? (
+                              <ArrowUp size={14} strokeWidth={1.75} />
+                            ) : (
+                              <ArrowDown
+                                size={14}
+                                strokeWidth={1.75}
+                                className="rotate-180"
+                              />
+                            )
                           ) : (
-                            <ArrowDown
-                              size={14}
-                              strokeWidth={1.75}
-                              aria-hidden="true"
-                            />
-                          )
-                        ) : (
-                          <ArrowUpDown
-                            size={14}
-                            strokeWidth={1.75}
-                            aria-hidden="true"
-                          />
-                        )}
+                            <ArrowUpDown size={14} strokeWidth={1.75} />
+                          )}
+                        </span>
                       </button>
                     ) : (
                       col.label
@@ -121,7 +128,7 @@ export function DataTable({
           </thead>
 
           {(loading || sortedRows.length > 0) && (
-            <tbody className="divide-y divide-border text-sm">
+            <tbody className="divide-y divide-border text-sm transition-opacity duration-150">
               {loading &&
                 Array.from({ length: 4 }).map((_, idx) => (
                   <tr key={`skeleton-${idx}`}>
@@ -137,7 +144,12 @@ export function DataTable({
                 sortedRows.map((row, idx) => (
                   <tr
                     key={row[rowKey] ?? idx}
-                    className="hover:bg-surface-subtle transition-colors duration-150"
+                    style={
+                      idx < 10 ? { "--i": Math.min(idx, 9) } : undefined
+                    }
+                    className={`hover:bg-surface-subtle transition-colors duration-150 ${
+                      idx < 10 ? "reveal stagger" : ""
+                    }`}
                   >
                     {columns.map((col) => (
                       <td
@@ -161,7 +173,7 @@ export function DataTable({
       </div>
 
       {!loading && sortedRows.length === 0 && (
-        <div className="border-t border-border">
+        <div className="border-t border-border reveal">
           <EmptyState
             icon={emptyIcon}
             title={emptyTitle}
