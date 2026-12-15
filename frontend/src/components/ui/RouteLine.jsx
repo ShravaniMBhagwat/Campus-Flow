@@ -1,3 +1,4 @@
+import { Lock } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useReducedMotion } from "../../hooks/useReducedMotion.js";
 
@@ -7,6 +8,7 @@ export function RouteLine({
   theme = "light",
   stagger = false,
   animateDraw = false,
+  showStatusIcons = false,
   ariaLabel = "Admission route stages",
   reducedMotionOverride = false,
 }) {
@@ -27,10 +29,10 @@ export function RouteLine({
 
   if (orientation === "horizontal") {
     return (
-      <div className="overflow-x-auto pb-2">
+      <div className="overflow-x-auto pb-2 @[910px]/pipeline:overflow-x-visible">
         <ol
           aria-label={ariaLabel}
-          className="relative flex min-w-[920px] items-stretch justify-between gap-1 pt-2"
+          className="relative flex min-w-[820px] items-stretch justify-between gap-2 pt-2 @[910px]/pipeline:grid @[910px]/pipeline:min-w-0 @[910px]/pipeline:grid-cols-10 @[910px]/pipeline:gap-1"
         >
           <div
             aria-hidden="true"
@@ -38,7 +40,7 @@ export function RouteLine({
               transformOrigin: "left center",
               transform: drawn ? "scaleX(1)" : "scaleX(0)",
             }}
-            className={`absolute left-5 right-5 top-[15px] h-[2px] transition-transform duration-300 ease-[var(--ease-out)] ${
+            className={`absolute left-5 right-5 @[910px]/pipeline:left-[5%] @[910px]/pipeline:right-[5%] top-[15px] h-[2px] transition-transform duration-300 ease-[var(--ease-out)] ${
               isDark ? "bg-chrome-700" : "bg-border"
             }`}
           />
@@ -47,16 +49,19 @@ export function RouteLine({
             const isDone = stop.status === "done";
             const isCurrent = stop.status === "current";
             const code = stop.code || String(idx + 1).padStart(2, "0");
+            const displayLabel = stop.shortLabel || stop.label;
 
             return (
               <li
                 key={stop.id ?? code}
+                title={stop.label}
+                aria-label={`${code} ${stop.label}`}
                 style={
                   stagger && !isReduced
                     ? { animationDelay: `${idx * 45}ms` }
                     : undefined
                 }
-                className={`relative flex w-[100px] shrink-0 flex-col items-center text-center ${
+                className={`relative flex w-[84px] shrink-0 flex-col items-center px-0.5 text-center @[910px]/pipeline:w-full ${
                   stagger && !isReduced ? "animate-stop-pop" : ""
                 }`}
               >
@@ -88,8 +93,8 @@ export function RouteLine({
                 <span className="mt-2.5 font-mono text-[11px] font-medium tabular-nums text-muted">
                   {code}
                 </span>
-                <span className="mt-0.5 text-xs font-medium text-ink leading-snug">
-                  {stop.label}
+                <span className="mt-0.5 text-xs font-medium text-ink leading-tight">
+                  {displayLabel}
                 </span>
                 {stop.count !== undefined && (
                   <span className="mt-auto pt-2">
@@ -107,21 +112,24 @@ export function RouteLine({
   }
 
   return (
-    <div className="relative pl-7">
+    <div className={`relative ${showStatusIcons ? "pl-8" : "pl-7"}`}>
       <div
         aria-hidden="true"
         style={{
           transformOrigin: "top center",
           transform: drawn ? "scaleY(1)" : "scaleY(0)",
         }}
-        className={`absolute left-[7px] top-2 bottom-2 w-[1.5px] transition-transform duration-300 ease-[var(--ease-out)] ${
+        className={`absolute ${
+          showStatusIcons ? "left-[9px]" : "left-[7px]"
+        } top-2 bottom-2 w-[1.5px] transition-transform duration-300 ease-[var(--ease-out)] ${
           isDark ? "bg-chrome-700" : "bg-border"
         }`}
       />
-      <ol aria-label={ariaLabel} className="space-y-3">
+      <ol aria-label={ariaLabel} className={showStatusIcons ? "space-y-3.5" : "space-y-3"}>
         {stops.map((stop, idx) => {
           const isDone = stop.status === "done";
           const isCurrent = stop.status === "current";
+          const isLocked = !isDone && !isCurrent;
           const code = stop.code || String(idx + 1).padStart(2, "0");
 
           return (
@@ -132,11 +140,15 @@ export function RouteLine({
                   ? { animationDelay: `${idx * 55}ms` }
                   : undefined
               }
-              className={`relative flex items-center justify-between gap-3 text-sm ${
+              className={`relative flex items-start justify-between gap-3 text-sm ${
                 stagger && !isReduced ? "animate-stop-reveal" : ""
               }`}
             >
-              <span className="absolute -left-7 flex h-4 w-4 items-center justify-center">
+              <span
+                className={`absolute ${
+                  showStatusIcons ? "-left-8 h-5 w-5" : "-left-7 h-4 w-4"
+                } top-0.5 flex items-center justify-center`}
+              >
                 {isCurrent && (
                   <span
                     aria-hidden="true"
@@ -145,20 +157,43 @@ export function RouteLine({
                 )}
                 <span
                   aria-hidden="true"
-                  className={`relative flex h-4 w-4 items-center justify-center rounded-full border-2 ${
+                  className={`relative flex items-center justify-center rounded-full border-2 transition-colors duration-200 ${
+                    showStatusIcons ? "h-5 w-5" : "h-4 w-4"
+                  } ${
                     isDone
                       ? isDark
-                        ? "border-signal bg-signal"
-                        : "border-bar-done bg-bar-done"
+                        ? "border-chrome-done bg-chrome-done text-chrome-950"
+                        : "border-bar-done bg-bar-done text-white"
                       : isCurrent
                         ? isDark
                           ? "border-signal bg-chrome-950"
                           : "border-bar-current bg-surface"
                         : isDark
-                          ? "border-chrome-outline bg-chrome-950"
-                          : "border-bar-locked bg-surface"
+                          ? "border-chrome-outline bg-chrome-950 text-on-chrome-muted"
+                          : "border-bar-locked bg-surface text-muted"
                   }`}
                 >
+                  {isDone && showStatusIcons && (
+                    <svg
+                      viewBox="0 0 12 12"
+                      width="11"
+                      height="11"
+                      fill="none"
+                      aria-hidden="true"
+                    >
+                      <path
+                        d="M2.25 6.25 L4.75 8.75 L9.75 3.25"
+                        stroke="currentColor"
+                        strokeWidth="2.1"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                        className={isReduced ? "" : "animate-check-draw"}
+                      />
+                    </svg>
+                  )}
+                  {isLocked && showStatusIcons && (
+                    <Lock size={9} strokeWidth={2.2} aria-hidden="true" />
+                  )}
                   {isCurrent && (
                     <span
                       className={`h-1.5 w-1.5 rounded-full ${
@@ -169,45 +204,71 @@ export function RouteLine({
                 </span>
               </span>
 
-              <div className="flex min-w-0 items-center gap-2.5">
-                <span
-                  className={`font-mono text-[11px] font-medium tabular-nums ${
-                    isCurrent
-                      ? isDark
-                        ? "text-signal"
-                        : "text-current"
-                      : isDone
+              <div className="min-w-0 flex-1">
+                <div className="flex min-w-0 items-baseline gap-2.5">
+                  <span
+                    className={`font-mono text-[11px] font-medium tabular-nums shrink-0 ${
+                      isCurrent
                         ? isDark
-                          ? "text-on-chrome"
-                          : "text-ink"
-                        : isDark
-                          ? "text-on-chrome-muted"
+                          ? "text-signal"
+                          : "text-current"
+                        : isDone
+                          ? isDark
+                            ? "text-on-chrome"
+                            : "text-ink"
+                          : isDark
+                            ? "text-on-chrome-muted"
+                            : "text-muted"
+                    }`}
+                  >
+                    {code}
+                  </span>
+                  <span
+                    className={
+                      showStatusIcons
+                        ? `text-sm leading-snug ${
+                            isCurrent
+                              ? "font-semibold text-ink"
+                              : isDone
+                                ? "font-medium text-ink"
+                                : "text-muted"
+                          }`
+                        : `font-mono text-xs uppercase tracking-wide ${
+                            isCurrent
+                              ? isDark
+                                ? "font-medium text-signal"
+                                : "font-medium text-ink"
+                              : isDone
+                                ? isDark
+                                  ? "text-on-chrome"
+                                  : "text-ink"
+                                : isDark
+                                  ? "text-on-chrome-muted"
+                                  : "text-muted"
+                          }`
+                    }
+                  >
+                    {stop.label}
+                  </span>
+                </div>
+
+                {stop.sublabel && (
+                  <p
+                    className={`mt-0.5 pl-6 text-xs leading-snug ${
+                      isCurrent
+                        ? "font-medium text-current"
+                        : isDone
+                          ? "text-done"
                           : "text-muted"
-                  }`}
-                >
-                  {code}
-                </span>
-                <span
-                  className={`font-mono text-xs uppercase tracking-wide ${
-                    isCurrent
-                      ? isDark
-                        ? "font-medium text-signal"
-                        : "font-medium text-ink"
-                      : isDone
-                        ? isDark
-                          ? "text-on-chrome"
-                          : "text-ink"
-                        : isDark
-                          ? "text-on-chrome-muted"
-                          : "text-muted"
-                  }`}
-                >
-                  {stop.label}
-                </span>
+                    }`}
+                  >
+                    {stop.sublabel}
+                  </p>
+                )}
               </div>
 
               {stop.count !== undefined && (
-                <span className="font-mono text-[11px] tabular-nums text-muted">
+                <span className="font-mono text-[11px] tabular-nums text-muted shrink-0">
                   {stop.count}
                 </span>
               )}

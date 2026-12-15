@@ -8,7 +8,13 @@ export function SegmentedControl({
 }) {
   const containerRef = useRef(null);
   const buttonRefs = useRef([]);
-  const [thumb, setThumb] = useState({ left: 0, width: 0, ready: false });
+  const [thumb, setThumb] = useState({
+    left: 0,
+    top: 0,
+    width: 0,
+    height: 0,
+    ready: false,
+  });
 
   const updateThumb = useCallback(() => {
     const activeIndex = options.findIndex((opt) => opt.value === value);
@@ -18,7 +24,9 @@ export function SegmentedControl({
 
     setThumb({
       left: activeBtn.offsetLeft,
+      top: activeBtn.offsetTop,
       width: activeBtn.offsetWidth,
+      height: activeBtn.offsetHeight,
       ready: true,
     });
   }, [options, value]);
@@ -61,15 +69,16 @@ export function SegmentedControl({
       ref={containerRef}
       role="radiogroup"
       aria-label={label}
-      className="relative inline-flex items-center rounded-control border border-border-strong bg-surface-subtle p-1"
+      className="relative inline-flex max-w-full flex-wrap items-center gap-0.5 rounded-control border border-border-strong bg-surface-subtle p-1"
     >
       {thumb.ready && (
         <span
           aria-hidden="true"
-          className="pointer-events-none absolute top-1 bottom-1 left-0 rounded-tag bg-surface shadow-card transition-[transform,width] duration-150 ease-[var(--ease-out)]"
+          className="pointer-events-none absolute top-0 left-0 rounded-tag bg-surface shadow-card transition-[transform,width,height] duration-150 ease-[var(--ease-out)]"
           style={{
             width: `${thumb.width}px`,
-            transform: `translateX(${thumb.left}px)`,
+            height: `${thumb.height}px`,
+            transform: `translate(${thumb.left}px, ${thumb.top}px)`,
           }}
         />
       )}

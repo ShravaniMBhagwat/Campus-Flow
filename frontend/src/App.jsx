@@ -13,6 +13,8 @@ import { AdminSectionPage } from "./pages/admin/AdminSectionPage.jsx";
 import DesignSystemPage from "./pages/DesignSystemPage.jsx";
 import LoginPage from "./pages/LoginPage.jsx";
 import NotFoundPage from "./pages/NotFoundPage.jsx";
+import PreviewIndexPage from "./pages/preview/PreviewIndexPage.jsx";
+import StudentJourneyPreviewPage from "./pages/preview/StudentJourneyPreviewPage.jsx";
 import StaffQueuePage from "./pages/StaffQueuePage.jsx";
 import StudentEntryPage from "./pages/StudentEntryPage.jsx";
 
@@ -123,7 +125,11 @@ export default function App() {
       </Route>
 
       {import.meta.env.DEV && (
-        <Route path="/design-system" element={<DesignSystemPage />} />
+        <>
+          <Route path="/design-system" element={<DesignSystemPage />} />
+          <Route path="/preview" element={<PreviewIndexPage />} />
+          <Route path="/preview/student" element={<StudentJourneyPreviewPage />} />
+        </>
       )}
 
       <Route path="*" element={<NotFoundPage />} />

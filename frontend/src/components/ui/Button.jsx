@@ -25,6 +25,7 @@ export function Button({
   type = "button",
   loading = false,
   disabled = false,
+  fullWidth = false,
   className = "",
   ...rest
 }) {
@@ -36,7 +37,7 @@ export function Button({
       type={isButton ? type : undefined}
       disabled={isButton ? isDisabled : undefined}
       aria-busy={loading || undefined}
-      className={`relative inline-flex items-center justify-center rounded-control font-medium transition-[background-color,border-color,color,opacity,transform] duration-150 active:scale-[0.98] disabled:active:scale-100 cursor-pointer disabled:cursor-not-allowed disabled:opacity-55 ${VARIANT_CLASSES[variant]} ${SIZE_CLASSES[size]} ${className}`}
+      className={`relative inline-flex items-center justify-center rounded-control font-medium transition-[background-color,border-color,color,opacity,transform] duration-150 active:scale-[0.98] disabled:active:scale-100 cursor-pointer disabled:cursor-not-allowed disabled:opacity-55 ${VARIANT_CLASSES[variant]} ${SIZE_CLASSES[size]} ${fullWidth ? "w-full" : ""} ${className}`}
       {...rest}
     >
       {/* Keep label in flow at opacity-0 while loading so button width never jumps */}

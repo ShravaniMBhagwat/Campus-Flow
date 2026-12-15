@@ -51,17 +51,20 @@ export const ADMIN_SECTIONS = [
   },
 ];
 
-const ROUTE_TITLES = {
-  "/admin": "Overview",
-  "/admin/students": "Students",
-  "/admin/activity": "Activity",
-  "/admin/staff": "Staff",
-  "/admin/settings": "Settings",
+const ROUTE_BREADCRUMBS = {
+  "/admin": { parent: "Monitoring", current: "Overview" },
+  "/admin/students": { parent: "Monitoring", current: "Students" },
+  "/admin/activity": { parent: "Monitoring", current: "Activity" },
+  "/admin/staff": { parent: "Management", current: "Staff" },
+  "/admin/settings": { parent: "Management", current: "Settings" },
 };
 
 export function AdminLayout() {
   const location = useLocation();
-  const topBarTitle = ROUTE_TITLES[location.pathname] || "Admin";
+  const topBarTitle = ROUTE_BREADCRUMBS[location.pathname] || {
+    parent: "Admin",
+    current: "Overview",
+  };
 
   return (
     <SidebarShell

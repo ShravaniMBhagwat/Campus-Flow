@@ -24,19 +24,22 @@ const STATUS_CONFIG = {
   },
 };
 
-export function StatusBadge({ variant = "locked", label }) {
+export function StatusBadge({ variant = "locked", label, flashKey }) {
   const config = STATUS_CONFIG[variant] || STATUS_CONFIG.locked;
   const Icon = config.icon;
-  const prevVariantRef = useRef(variant);
+  const prevTriggerRef = useRef({ variant, flashKey });
   const [flashing, setFlashing] = useState(false);
 
   useEffect(() => {
-    if (prevVariantRef.current === variant) return undefined;
-    prevVariantRef.current = variant;
+    const prev = prevTriggerRef.current;
+    if (prev.variant === variant && prev.flashKey === flashKey) {
+      return undefined;
+    }
+    prevTriggerRef.current = { variant, flashKey };
     setFlashing(true);
     const timer = setTimeout(() => setFlashing(false), 320);
     return () => clearTimeout(timer);
-  }, [variant]);
+  }, [variant, flashKey]);
 
   return (
     <span

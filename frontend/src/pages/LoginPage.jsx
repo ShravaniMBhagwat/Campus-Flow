@@ -122,7 +122,7 @@ export default function LoginPage() {
           </p>
         </div>
 
-        <div className="my-auto py-3">
+        <div className="flex flex-1 flex-col justify-center py-4">
           <LoginRouteHero />
         </div>
 

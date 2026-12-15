@@ -5,7 +5,7 @@ const VARIANT_CLASSES = {
   danger: "bg-danger-bg text-danger border-danger/25",
   neutral: "bg-locked-bg text-locked border-border",
   soon: "bg-locked-bg text-locked border-border",
-  "soon-dark": "bg-chrome-900 text-signal border-chrome-outline",
+  "soon-dark": "bg-chrome-900 text-on-chrome-muted border-chrome-700",
 };
 
 export function MonoTag({

@@ -12,10 +12,24 @@ import { SectionTitle } from "../../components/ui/SectionTitle.jsx";
 import { ADMISSION_STAGES } from "../../data/stages.js";
 import { useDocumentTitle } from "../../hooks/useDocumentTitle.js";
 
+const STAGE_SHORT_LABELS = {
+  1: "Reception",
+  2: "Seat / FC",
+  3: "Original Docs",
+  4: "Scholarship",
+  5: "ERP Reg.",
+  6: "Photo & Sign",
+  7: "Fees Payment",
+  8: "DTE Confirm",
+  9: "ABC ID",
+  10: "ID Card",
+};
+
 const PIPELINE_STOPS = ADMISSION_STAGES.map((stage) => ({
   id: stage.id,
   code: stage.code,
   label: stage.name,
+  shortLabel: STAGE_SHORT_LABELS[stage.id] || stage.name,
   status: "locked",
   count: "—",
 }));
@@ -66,7 +80,7 @@ export default function AdminOverviewPage() {
 
       <section
         aria-label="Admission pipeline"
-        className="rounded-panel border border-border bg-surface p-5 sm:p-6 shadow-card space-y-5"
+        className="@container/pipeline rounded-panel border border-border bg-surface p-5 sm:p-6 shadow-card space-y-5"
       >
         <SectionTitle
           title="Admission pipeline"

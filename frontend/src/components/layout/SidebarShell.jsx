@@ -532,9 +532,23 @@ export function SidebarShell({
                 <Menu size={20} strokeWidth={1.75} aria-hidden="true" />
               </button>
 
-              <p className="truncate text-base font-semibold text-ink sm:text-lg">
-                {topBarTitle}
-              </p>
+              {typeof topBarTitle === "object" && topBarTitle !== null ? (
+                <nav aria-label="Breadcrumb" className="min-w-0">
+                  <ol className="flex items-center gap-1.5 truncate text-sm">
+                    <li className="text-muted">{topBarTitle.parent}</li>
+                    <li aria-hidden="true" className="text-border-strong">
+                      /
+                    </li>
+                    <li className="truncate font-medium text-ink" aria-current="page">
+                      {topBarTitle.current}
+                    </li>
+                  </ol>
+                </nav>
+              ) : (
+                <p className="truncate text-base font-semibold text-ink sm:text-lg">
+                  {topBarTitle}
+                </p>
+              )}
             </div>
 
             <div className="flex items-center gap-2.5 shrink-0">
