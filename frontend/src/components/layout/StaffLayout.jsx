@@ -16,14 +16,22 @@ export const STAFF_SECTIONS = [
   },
 ];
 
-export function StaffLayout() {
+export function StaffLayout({
+  // Preview-only props: pass ONLY from dev-only /preview/staff, never from protected routes.
+  topBanner = null,
+  previewUser = null,
+  sectionsOverride = null,
+  children = null,
+}) {
   return (
     <SidebarShell
-      sections={STAFF_SECTIONS}
+      sections={sectionsOverride || STAFF_SECTIONS}
       navLabel="Staff navigation"
       topBarTitle="Counter Queue"
+      topBanner={topBanner}
+      previewUser={previewUser}
     >
-      <Outlet />
+      {children || <Outlet />}
     </SidebarShell>
   );
 }

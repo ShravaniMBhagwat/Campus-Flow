@@ -13,7 +13,9 @@ import { AdminSectionPage } from "./pages/admin/AdminSectionPage.jsx";
 import DesignSystemPage from "./pages/DesignSystemPage.jsx";
 import LoginPage from "./pages/LoginPage.jsx";
 import NotFoundPage from "./pages/NotFoundPage.jsx";
+import AdminOverviewPreviewPage from "./pages/preview/AdminOverviewPreviewPage.jsx";
 import PreviewIndexPage from "./pages/preview/PreviewIndexPage.jsx";
+import StaffQueuePreviewPage from "./pages/preview/StaffQueuePreviewPage.jsx";
 import StudentJourneyPreviewPage from "./pages/preview/StudentJourneyPreviewPage.jsx";
 import StaffQueuePage from "./pages/StaffQueuePage.jsx";
 import StudentEntryPage from "./pages/StudentEntryPage.jsx";
@@ -129,6 +131,8 @@ export default function App() {
           <Route path="/design-system" element={<DesignSystemPage />} />
           <Route path="/preview" element={<PreviewIndexPage />} />
           <Route path="/preview/student" element={<StudentJourneyPreviewPage />} />
+          <Route path="/preview/staff" element={<StaffQueuePreviewPage />} />
+          <Route path="/preview/admin" element={<AdminOverviewPreviewPage />} />
         </>
       )}
 

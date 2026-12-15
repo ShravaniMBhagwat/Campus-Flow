@@ -292,6 +292,9 @@ function generateDemoStudents() {
         }
       }
 
+      const email = `${firstName.toLowerCase()}.${lastName.toLowerCase()}${capCounter}@example.com`;
+      const mobile = `+91 00000 ${String(capCounter).padStart(5, "0")}`;
+
       students.push({
         id: capCounter,
         capNumber,
@@ -304,6 +307,8 @@ function generateDemoStudents() {
         category,
         admissionRound,
         phone: DEMO_COORDINATOR_PHONE,
+        mobile,
+        email,
         hasStarted,
         status,
         currentStage,
@@ -475,3 +480,228 @@ export function buildStudentJourney(
     stages,
   };
 }
+
+export const DEMO_STAFF_MEMBERS = [
+  { id: 1, stageId: 1, name: "Anil Joshi", email: "staff1@example.com" },
+  { id: 2, stageId: 2, name: "Sunita Deshmukh", email: "staff2@example.com" },
+  { id: 3, stageId: 3, name: "Prakash Kulkarni", email: "staff3@example.com" },
+  { id: 4, stageId: 4, name: "Kavita Patil", email: "staff4@example.com" },
+  { id: 5, stageId: 5, name: "Sandeep Shinde", email: "staff5@example.com" },
+  { id: 6, stageId: 6, name: "Neha Gokhale", email: "staff6@example.com" },
+  { id: 7, stageId: 7, name: "Ramesh More", email: "staff7@example.com" },
+  { id: 8, stageId: 8, name: "Priya Chavan", email: "staff8@example.com" },
+  { id: 9, stageId: 9, name: "Vikram Pawar", email: "staff9@example.com" },
+  { id: 10, stageId: 10, name: "Meena Nair", email: "staff10@example.com" },
+];
+
+export function getStaffForStage(stageId) {
+  return (
+    DEMO_STAFF_MEMBERS.find((member) => member.stageId === stageId) ||
+    DEMO_STAFF_MEMBERS[0]
+  );
+}
+
+export function parseIstTimeToMinutes(timeLabel) {
+  const match = /^(\d{1,2}):(\d{2})\s*(am|pm)$/i.exec(String(timeLabel || "").trim());
+  if (!match) return 9 * 60;
+  let hour = Number(match[1]);
+  const minute = Number(match[2]);
+  const period = match[3].toLowerCase();
+  if (period === "pm" && hour !== 12) hour += 12;
+  if (period === "am" && hour === 12) hour = 0;
+  return hour * 60 + minute;
+}
+
+export function getStageWaitingSince(student, stageId) {
+  if (!student) return "—";
+  if (stageId <= 1) {
+    const startMin = 9 * 60 + 15 + (student.id % 45);
+    return formatMinutesAsIstTime(startMin);
+  }
+  return student.completedAtByStage?.[stageId - 1] || "9:30 am";
+}
+
+const SEEDED_CORRECTIONS = [
+  {
+    targetCurrentStage: 5,
+    correctStageId: 3,
+    timeMinutes: 12 * 60 + 28,
+    reason: "Provisional marksheet uploaded instead of original SSC certificate.",
+  },
+  {
+    targetCurrentStage: 7,
+    correctStageId: 5,
+    timeMinutes: 13 * 60 + 0,
+    reason: "ERP registration entry had misspelled parent name; returned for re-entry.",
+  },
+  {
+    targetCurrentStage: 6,
+    correctStageId: 4,
+    timeMinutes: 12 * 60 + 56,
+    reason: "Income certificate validity date needs re-verification at Scholarship desk.",
+  },
+];
+
+/**
+ * Clones initial DEMO_STUDENTS and generates consistent stage history logs
+ * including deterministic seeded status corrections and category updates.
+ */
+export function createInitialDemoStore() {
+  const students = DEMO_STUDENTS.map((st) => ({
+    ...st,
+    completedAtByStage: { ...st.completedAtByStage },
+  }));
+
+  const logs = [];
+  let seq = 1;
+
+  // 1. Original STAGE_COMPLETED entries for every completed stage of started students
+  for (const st of students) {
+    if (!st.hasStarted) continue;
+    for (let stageId = 1; stageId <= st.completedStagesCount; stageId += 1) {
+      const stageMeta = DEMO_STAGES[stageId - 1];
+      const staff = getStaffForStage(stageId);
+      const timeLabel = st.completedAtByStage[stageId] || "10:15 am";
+      logs.push({
+        id: `log-${seq}`,
+        seq,
+        eventId: `comp-${st.id}-${stageId}`,
+        correctionEventId: null,
+        studentId: st.id,
+        trackingId: st.trackingId,
+        studentName: st.name,
+        stageId,
+        stageName: stageMeta.fullName || stageMeta.name,
+        action: "STAGE_COMPLETED",
+        previousStatus: "PENDING",
+        newStatus: "COMPLETED",
+        performedBy: staff.name,
+        performedById: staff.id,
+        timestampLabel: timeLabel,
+        sortMinutes: parseIstTimeToMinutes(timeLabel),
+        reason: null,
+      });
+      seq += 1;
+    }
+  }
+
+  // 2. Two seeded category confirmation logs on active Step 3 students
+  const categoryTargets = students
+    .filter((st) => st.hasStarted && st.status === "IN_PROGRESS" && st.currentStage === 3)
+    .slice(0, 2);
+
+  categoryTargets.forEach((st, idx) => {
+    const prevCategory = st.category === "Dummy Category A" ? "Dummy Category B" : "Dummy Category A";
+    const staff = getStaffForStage(3);
+    const min = 12 * 60 + 46 + idx * 11;
+    logs.push({
+      id: `log-${seq}`,
+      seq,
+      eventId: `cat-${idx + 1}`,
+      correctionEventId: null,
+      studentId: st.id,
+      trackingId: st.trackingId,
+      studentName: st.name,
+      stageId: 3,
+      stageName: DEMO_STAGES[2].fullName || DEMO_STAGES[2].name,
+      action: "CATEGORY_CHANGED",
+      previousStatus: prevCategory,
+      newStatus: st.category,
+      performedBy: staff.name,
+      performedById: staff.id,
+      timestampLabel: formatMinutesAsIstTime(min),
+      sortMinutes: min,
+      reason: "Category verified against original certificate.",
+    });
+    seq += 1;
+  });
+
+  // 3. Apply 3 seeded status corrections: keep original completions, add separate audit entries
+  // for the corrected stage (COMPLETED -> PENDING) and each locked later stage (COMPLETED -> LOCKED).
+  const usedIds = new Set(categoryTargets.map((s) => s.id));
+  SEEDED_CORRECTIONS.forEach((seed, idx) => {
+    const st = students.find(
+      (candidate) =>
+        !usedIds.has(candidate.id) &&
+        candidate.hasStarted &&
+        candidate.status === "IN_PROGRESS" &&
+        candidate.currentStage === seed.targetCurrentStage,
+    );
+    if (!st) return;
+    usedIds.add(st.id);
+
+    const staff = getStaffForStage(seed.correctStageId);
+    const timeLabel = formatMinutesAsIstTime(seed.timeMinutes);
+    const correctionEventId = `corr-seed-${idx + 1}`;
+    const prevCompletedUpTo = st.completedStagesCount;
+
+    // Entry for the corrected stage itself
+    logs.push({
+      id: `log-${seq}`,
+      seq,
+      eventId: `${correctionEventId}-s${seed.correctStageId}`,
+      correctionEventId,
+      studentId: st.id,
+      trackingId: st.trackingId,
+      studentName: st.name,
+      stageId: seed.correctStageId,
+      stageName:
+        DEMO_STAGES[seed.correctStageId - 1].fullName ||
+        DEMO_STAGES[seed.correctStageId - 1].name,
+      action: "STAGE_RESET",
+      previousStatus: "COMPLETED",
+      newStatus: "PENDING",
+      performedBy: staff.name,
+      performedById: staff.id,
+      timestampLabel: timeLabel,
+      sortMinutes: seed.timeMinutes,
+      reason: seed.reason,
+    });
+    seq += 1;
+
+    // Separate audit entries for every previously completed later stage now locked
+    for (let laterId = seed.correctStageId + 1; laterId <= prevCompletedUpTo; laterId += 1) {
+      logs.push({
+        id: `log-${seq}`,
+        seq,
+        eventId: `${correctionEventId}-s${laterId}`,
+        correctionEventId,
+        studentId: st.id,
+        trackingId: st.trackingId,
+        studentName: st.name,
+        stageId: laterId,
+        stageName: DEMO_STAGES[laterId - 1].fullName || DEMO_STAGES[laterId - 1].name,
+        action: "STAGE_RESET",
+        previousStatus: "COMPLETED",
+        newStatus: "LOCKED",
+        performedBy: staff.name,
+        performedById: staff.id,
+        timestampLabel: timeLabel,
+        sortMinutes: seed.timeMinutes,
+        reason: seed.reason,
+      });
+      seq += 1;
+    }
+
+    // Rewind student state so corrected stage is current and later stages are locked
+    for (let clearId = seed.correctStageId; clearId <= 10; clearId += 1) {
+      delete st.completedAtByStage[clearId];
+    }
+    st.currentStage = seed.correctStageId;
+    st.status = "IN_PROGRESS";
+    st.completedStagesCount = seed.correctStageId - 1;
+    st.journeyCompletedAt = null;
+  });
+
+  // Sort chronological descending (latest activity first; break ties by seq descending)
+  logs.sort((a, b) => b.sortMinutes - a.sortMinutes || b.seq - a.seq);
+
+  return {
+    students,
+    logs,
+    nextSeq: seq,
+    nextCorrectionSeq: SEEDED_CORRECTIONS.length + 1,
+    clockMinutes: 13 * 60 + 50,
+  };
+}
+

@@ -1,0 +1,389 @@
+import {
+  ArrowLeft,
+  CheckCircle2,
+  Mail,
+  Phone,
+  RotateCcw,
+  Tag,
+  X,
+} from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { Button } from "../ui/Button.jsx";
+import { MonoTag } from "../ui/MonoTag.jsx";
+import { RouteLine } from "../ui/RouteLine.jsx";
+import { StatusBadge } from "../ui/StatusBadge.jsx";
+import { TrackingId } from "../ui/TrackingId.jsx";
+
+function formatHistoryAction(entry) {
+  if (entry.action === "STAGE_COMPLETED") {
+    return `Completed Step ${entry.stageId} (${entry.stageName})`;
+  }
+  if (entry.action === "STAGE_RESET") {
+    return entry.newStatus === "LOCKED"
+      ? `Locked Step ${entry.stageId} (${entry.stageName})`
+      : `Returned Step ${entry.stageId} to Waiting (${entry.stageName})`;
+  }
+  if (entry.action === "CATEGORY_CHANGED") {
+    return `Category verified at Step ${entry.stageId}`;
+  }
+  return entry.stageName;
+}
+
+function historyTagVariant(entry) {
+  if (entry.action === "STAGE_COMPLETED") return "live";
+  if (entry.action === "STAGE_RESET") {
+    return entry.newStatus === "LOCKED" ? "neutral" : "danger";
+  }
+  return "info";
+}
+
+function historyTagText(entry) {
+  if (entry.action === "STAGE_COMPLETED") return "COMPLETED";
+  if (entry.action === "STAGE_RESET") {
+    return `${entry.previousStatus} → ${entry.newStatus}`;
+  }
+  return `${entry.previousStatus} → ${entry.newStatus}`;
+}
+
+export function StudentDetailPanel({
+  student,
+  journey,
+  history = [],
+  activeStage,
+  activeTab,
+  categories = [],
+  canChangeCategory = false,
+  onClose,
+  onCategorySave,
+  onRequestComplete,
+  onRequestCorrect,
+}) {
+  const [draftCategory, setDraftCategory] = useState(student?.category || "");
+  const [isMobileViewport, setIsMobileViewport] = useState(() =>
+    typeof window !== "undefined" ? window.innerWidth < 1024 : false,
+  );
+  const mobileCloseRef = useRef(null);
+  const panelRef = useRef(null);
+
+  useEffect(() => {
+    setDraftCategory(student?.category || "");
+  }, [student?.id, student?.category]);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return undefined;
+    const mq = window.matchMedia("(max-width: 1023px)");
+    const update = () => setIsMobileViewport(mq.matches);
+    update();
+    mq.addEventListener("change", update);
+    return () => mq.removeEventListener("change", update);
+  }, []);
+
+  useEffect(() => {
+    if (!student) return undefined;
+
+    if (isMobileViewport) {
+      mobileCloseRef.current?.focus();
+    }
+
+    function handleKeyDown(event) {
+      // Do not intercept Escape if another modal dialog is stacked on top
+      const modalCount = document.querySelectorAll('[role="dialog"]').length;
+      if (event.key === "Escape" && modalCount <= 1) {
+        event.preventDefault();
+        onClose();
+      }
+    }
+
+    document.addEventListener("keydown", handleKeyDown);
+    return () => document.removeEventListener("keydown", handleKeyDown);
+  }, [student, isMobileViewport, onClose]);
+
+  if (!student || !journey) return null;
+
+  const canCompleteCurrentStage =
+    activeTab === "waiting" &&
+    student.status === "IN_PROGRESS" &&
+    student.currentStage === activeStage.id;
+
+  const canCorrectThisStage =
+    activeTab === "completed" &&
+    (student.status === "COMPLETED" ||
+      student.completedStagesCount >= activeStage.id);
+
+  const miniStops = journey.stages.map((st) => ({
+    id: st.id,
+    code: st.code,
+    label: st.name,
+    status: st.status,
+    sublabel: st.sublabel,
+  }));
+
+  const content = (
+    <div
+      ref={panelRef}
+      className="flex h-full flex-col bg-surface text-ink"
+    >
+      {/* Header */}
+      <div className="flex items-start justify-between gap-3 border-b border-border px-5 py-4">
+        <div className="min-w-0 flex-1 space-y-1">
+          {isMobileViewport && (
+            <button
+              ref={mobileCloseRef}
+              type="button"
+              onClick={onClose}
+              className="mb-2 inline-flex min-h-[44px] items-center gap-1.5 rounded-control border border-border-strong bg-surface px-3 text-sm font-medium text-ink hover:bg-surface-subtle transition-colors duration-150 cursor-pointer"
+            >
+              <ArrowLeft size={16} strokeWidth={1.75} aria-hidden="true" />
+              <span>Back to queue</span>
+            </button>
+          )}
+          <div className="flex flex-wrap items-center gap-2">
+            <h2 className="text-lg font-semibold text-ink leading-snug">
+              {student.name}
+            </h2>
+            <StatusBadge
+              variant={
+                student.status === "COMPLETED"
+                  ? "done"
+                  : student.currentStage === activeStage.id
+                    ? "current"
+                    : "done"
+              }
+              label={
+                student.status === "COMPLETED"
+                  ? "Completed"
+                  : `Step ${student.currentStage}`
+              }
+            />
+          </div>
+          <p className="text-sm text-muted">
+            {student.course}, {student.departmentName}
+          </p>
+        </div>
+
+        {!isMobileViewport && (
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Close student detail panel"
+            className="inline-flex min-h-[44px] min-w-[44px] shrink-0 items-center justify-center rounded-control border border-border bg-surface text-muted hover:bg-surface-subtle hover:text-ink transition-colors duration-150 cursor-pointer"
+          >
+            <X size={18} strokeWidth={1.75} aria-hidden="true" />
+          </button>
+        )}
+      </div>
+
+      {/* Scrollable detail body */}
+      <div className="flex-1 overflow-y-auto p-5 space-y-5">
+        {/* Identity & contact details (contact shown ONLY inside this panel) */}
+        <section aria-label="Student record details" className="space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <TrackingId value={student.trackingId} />
+            <span className="font-mono text-xs tabular-nums text-muted">
+              CAP: <strong className="text-ink">{student.capNumber}</strong>
+            </span>
+          </div>
+
+          <dl className="grid grid-cols-1 gap-2 rounded-control border border-border bg-surface-subtle p-3.5 text-xs sm:grid-cols-2">
+            <div>
+              <dt className="font-mono text-[11px] uppercase tracking-wider text-muted">
+                Admission round
+              </dt>
+              <dd className="mt-0.5 font-medium text-ink">
+                {student.admissionRound}
+              </dd>
+            </div>
+            <div>
+              <dt className="font-mono text-[11px] uppercase tracking-wider text-muted">
+                Category
+              </dt>
+              <dd className="mt-0.5 font-medium text-ink">
+                {student.category}
+              </dd>
+            </div>
+            <div>
+              <dt className="font-mono text-[11px] uppercase tracking-wider text-muted">
+                Mobile (detail only)
+              </dt>
+              <dd className="mt-0.5 flex items-center gap-1.5 font-mono text-ink">
+                <Phone size={12} strokeWidth={1.75} aria-hidden="true" />
+                <span>{student.mobile}</span>
+              </dd>
+            </div>
+            <div className="min-w-0">
+              <dt className="font-mono text-[11px] uppercase tracking-wider text-muted">
+                Email (detail only)
+              </dt>
+              <dd className="mt-0.5 flex items-center gap-1.5 font-mono text-ink break-all">
+                <Mail size={12} strokeWidth={1.75} className="shrink-0" aria-hidden="true" />
+                <span>{student.email}</span>
+              </dd>
+            </div>
+          </dl>
+        </section>
+
+        {/* Confirm or change category (Steps 1 & 3 only) */}
+        {canChangeCategory && (
+          <section
+            aria-label="Category verification"
+            className="rounded-control border border-border bg-surface p-3.5 space-y-2.5"
+          >
+            <div className="flex items-center justify-between gap-2">
+              <label
+                htmlFor="detail-category-select"
+                className="inline-flex items-center gap-1.5 text-xs font-semibold text-ink"
+              >
+                <Tag size={14} strokeWidth={1.75} className="text-brand" aria-hidden="true" />
+                <span>Confirm or change category</span>
+              </label>
+              <MonoTag variant="info">STEP {activeStage.id}</MonoTag>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              <select
+                id="detail-category-select"
+                value={draftCategory}
+                onChange={(e) => setDraftCategory(e.target.value)}
+                className="min-h-[44px] min-w-0 flex-1 rounded-control border border-border-strong bg-surface px-3 text-sm text-ink focus:border-brand"
+              >
+                {categories.map((cat) => (
+                  <option key={cat} value={cat}>
+                    {cat}
+                  </option>
+                ))}
+              </select>
+              <Button
+                type="button"
+                variant="secondary"
+                size="sm"
+                onClick={() => onCategorySave(student.id, draftCategory)}
+              >
+                {draftCategory === student.category
+                  ? "Confirm category"
+                  : "Save category"}
+              </Button>
+            </div>
+          </section>
+        )}
+
+        {/* Primary & Secondary stage actions */}
+        {(canCompleteCurrentStage || canCorrectThisStage) && (
+          <section
+            aria-label="Stage actions"
+            className="rounded-control border border-border bg-surface-subtle p-3.5 space-y-2"
+          >
+            {canCompleteCurrentStage && (
+              <Button
+                type="button"
+                variant="primary"
+                fullWidth
+                onClick={onRequestComplete}
+              >
+                <CheckCircle2 size={16} strokeWidth={1.75} aria-hidden="true" />
+                <span>Mark stage complete</span>
+              </Button>
+            )}
+
+            {canCorrectThisStage && (
+              <Button
+                type="button"
+                variant="secondary"
+                fullWidth
+                onClick={onRequestCorrect}
+                className="border-danger/40 text-danger hover:bg-danger-bg"
+              >
+                <RotateCcw size={16} strokeWidth={1.75} aria-hidden="true" />
+                <span>Correct status</span>
+              </Button>
+            )}
+          </section>
+        )}
+
+        {/* Mini 10-stage journey overview */}
+        <section aria-label="Student route progress" className="space-y-3">
+          <h3 className="font-mono text-[11px] font-medium uppercase tracking-wider text-muted">
+            Admission route (Steps 1–10)
+          </h3>
+          <div className="rounded-control border border-border bg-surface p-3.5">
+            <RouteLine
+              stops={miniStops}
+              orientation="vertical"
+              theme="light"
+              showStatusIcons
+              ariaLabel="Student 10-stage progress"
+            />
+          </div>
+        </section>
+
+        {/* Stage history list */}
+        <section aria-label="Stage history" className="space-y-2.5">
+          <div className="flex items-center justify-between gap-2">
+            <h3 className="font-mono text-[11px] font-medium uppercase tracking-wider text-muted">
+              Stage history
+            </h3>
+            <span className="font-mono text-[11px] tabular-nums text-muted">
+              {history.length} {history.length === 1 ? "entry" : "entries"}
+            </span>
+          </div>
+
+          {history.length === 0 ? (
+            <p className="rounded-control border border-border bg-surface-subtle px-3.5 py-3 text-xs text-muted">
+              No stage completions or edits recorded yet.
+            </p>
+          ) : (
+            <ul className="space-y-2">
+              {history.map((entry) => (
+                <li
+                  key={entry.id}
+                  className="rounded-control border border-border bg-surface px-3.5 py-2.5 text-xs space-y-1"
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <MonoTag variant={historyTagVariant(entry)}>
+                      {historyTagText(entry)}
+                    </MonoTag>
+                    <span className="font-mono text-[11px] tabular-nums text-muted">
+                      {entry.timestampLabel}
+                    </span>
+                  </div>
+                  <p className="font-medium text-ink">
+                    {formatHistoryAction(entry)}
+                  </p>
+                  <p className="text-muted">By {entry.performedBy}</p>
+                  {entry.reason && (
+                    <p className="rounded-tag border border-border bg-surface-subtle px-2.5 py-1.5 text-ink">
+                      Reason: {entry.reason}
+                    </p>
+                  )}
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+      </div>
+    </div>
+  );
+
+  if (isMobileViewport) {
+    return (
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-label={`Student detail for ${student.name}`}
+        className="fixed inset-0 z-40 overflow-hidden bg-surface lg:hidden"
+      >
+        {content}
+      </div>
+    );
+  }
+
+  return (
+    <aside
+      aria-label={`Student detail for ${student.name}`}
+      className="hidden lg:block lg:col-span-5"
+    >
+      <div className="sticky top-20 max-h-[calc(100vh-6.5rem)] overflow-hidden rounded-panel border border-border bg-surface shadow-card flex flex-col">
+        {content}
+      </div>
+    </aside>
+  );
+}

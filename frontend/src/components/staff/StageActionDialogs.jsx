@@ -1,0 +1,318 @@
+import { AlertTriangle, CheckCircle2, X } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { Button } from "../ui/Button.jsx";
+import { IconTile } from "../ui/IconTile.jsx";
+import { TrackingId } from "../ui/TrackingId.jsx";
+
+function formatLockedStageList(stageNumbers) {
+  if (!stageNumbers || stageNumbers.length === 0) return "";
+  if (stageNumbers.length === 1) {
+    return `This will lock 1 later stage: ${stageNumbers[0]}.`;
+  }
+  const head = stageNumbers.slice(0, -1).join(", ");
+  const tail = stageNumbers[stageNumbers.length - 1];
+  return `This will lock ${stageNumbers.length} later stages: ${head} and ${tail}.`;
+}
+
+function ModalDialogShell({
+  open,
+  onClose,
+  titleId,
+  initialFocusRef,
+  children,
+}) {
+  const dialogRef = useRef(null);
+  const previousActiveRef = useRef(null);
+
+  useEffect(() => {
+    if (!open) return undefined;
+    previousActiveRef.current = document.activeElement;
+
+    const raf = requestAnimationFrame(() => {
+      if (initialFocusRef?.current) {
+        initialFocusRef.current.focus();
+      } else {
+        const first = dialogRef.current?.querySelector(
+          'button:not([disabled]), textarea:not([disabled]), input:not([disabled]), [tabindex]:not([tabindex="-1"])',
+        );
+        first?.focus();
+      }
+    });
+
+    function handleKeyDown(event) {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        onClose();
+        return;
+      }
+
+      if (event.key === "Tab" && dialogRef.current) {
+        const focusables = dialogRef.current.querySelectorAll(
+          'a[href], button:not([disabled]), textarea:not([disabled]), input:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex="-1"])',
+        );
+        if (focusables.length === 0) return;
+
+        const first = focusables[0];
+        const last = focusables[focusables.length - 1];
+        if (event.shiftKey && document.activeElement === first) {
+          event.preventDefault();
+          last.focus();
+        } else if (!event.shiftKey && document.activeElement === last) {
+          event.preventDefault();
+          first.focus();
+        }
+      }
+    }
+
+    document.addEventListener("keydown", handleKeyDown);
+    return () => {
+      cancelAnimationFrame(raf);
+      document.removeEventListener("keydown", handleKeyDown);
+      if (
+        previousActiveRef.current &&
+        typeof previousActiveRef.current.focus === "function"
+      ) {
+        previousActiveRef.current.focus();
+      }
+    };
+  }, [open, onClose, initialFocusRef]);
+
+  if (!open) return null;
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+      <div
+        className="fixed inset-0 bg-chrome-950/55 transition-opacity duration-150"
+        aria-hidden="true"
+        onClick={onClose}
+      />
+      <div
+        ref={dialogRef}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby={titleId}
+        className="relative z-10 w-full max-w-md rounded-panel border border-border bg-surface p-6 shadow-float reveal"
+      >
+        {children}
+      </div>
+    </div>
+  );
+}
+
+export function ConfirmCompleteDialog({
+  open,
+  student,
+  stage,
+  onCancel,
+  onConfirm,
+}) {
+  const confirmBtnRef = useRef(null);
+
+  if (!open || !student || !stage) return null;
+
+  return (
+    <ModalDialogShell
+      open={open}
+      onClose={onCancel}
+      titleId="confirm-complete-title"
+      initialFocusRef={confirmBtnRef}
+    >
+      <div className="space-y-4">
+        <div className="flex items-start justify-between gap-3">
+          <div className="flex items-start gap-3">
+            <IconTile icon={CheckCircle2} tone="done" />
+            <div>
+              <h2
+                id="confirm-complete-title"
+                className="text-lg font-semibold text-ink"
+              >
+                Mark stage complete
+              </h2>
+              <p className="mt-0.5 text-sm text-muted">
+                Confirm completion to advance the student to the next stage.
+              </p>
+            </div>
+          </div>
+
+          <button
+            type="button"
+            onClick={onCancel}
+            aria-label="Close dialog"
+            className="inline-flex min-h-[44px] min-w-[44px] shrink-0 items-center justify-center rounded-control text-muted hover:bg-surface-subtle hover:text-ink transition-colors duration-150 cursor-pointer"
+          >
+            <X size={18} strokeWidth={1.75} aria-hidden="true" />
+          </button>
+        </div>
+
+        <div className="rounded-control border border-border bg-surface-subtle p-3.5 space-y-2">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="text-sm font-semibold text-ink">
+              {student.name}
+            </span>
+            <span className="font-mono text-xs text-muted">
+              {student.capNumber}
+            </span>
+          </div>
+          <p className="text-xs text-muted">
+            {student.course}, {student.departmentName} · {student.category}
+          </p>
+          <div className="pt-1">
+            <TrackingId value={student.trackingId} />
+          </div>
+          <p className="border-t border-border pt-2 font-mono text-xs font-medium text-ink">
+            Stage {stage.id}: {stage.fullName || stage.name}
+          </p>
+        </div>
+
+        <div className="flex flex-wrap justify-end gap-2.5 pt-1">
+          <Button variant="secondary" onClick={onCancel}>
+            Cancel
+          </Button>
+          <Button
+            ref={confirmBtnRef}
+            variant="primary"
+            onClick={() => onConfirm(student.id)}
+          >
+            Confirm completion
+          </Button>
+        </div>
+      </div>
+    </ModalDialogShell>
+  );
+}
+
+export function CorrectStatusDialog({
+  open,
+  student,
+  stage,
+  lockedLaterStages = [],
+  onCancel,
+  onConfirm,
+}) {
+  const [reason, setReason] = useState("");
+  const [errorMsg, setErrorMsg] = useState("");
+  const textareaRef = useRef(null);
+
+  useEffect(() => {
+    if (open) {
+      setReason("");
+      setErrorMsg("");
+    }
+  }, [open, student?.id, stage?.id]);
+
+  if (!open || !student || !stage) return null;
+
+  const trimmedLen = reason.trim().length;
+  const lockSentence =
+    lockedLaterStages.length > 0
+      ? formatLockedStageList(lockedLaterStages)
+      : "No later stages are completed yet; only this stage returns to Waiting.";
+
+  function handleSubmit(event) {
+    event.preventDefault();
+    if (trimmedLen < 10) {
+      setErrorMsg(
+        "Enter a clear correction reason of at least 10 characters.",
+      );
+      textareaRef.current?.focus();
+      return;
+    }
+    onConfirm(student.id, reason.trim());
+  }
+
+  return (
+    <ModalDialogShell
+      open={open}
+      onClose={onCancel}
+      titleId="correct-status-title"
+      initialFocusRef={textareaRef}
+    >
+      <form onSubmit={handleSubmit} className="space-y-4" noValidate>
+        <div className="flex items-start justify-between gap-3">
+          <div className="flex items-start gap-3">
+            <IconTile icon={AlertTriangle} tone="danger" />
+            <div>
+              <h2
+                id="correct-status-title"
+                className="text-lg font-semibold text-ink"
+              >
+                Correct status for Step {stage.id}
+              </h2>
+              <p className="mt-0.5 text-sm text-muted">
+                Reopen this stage for{" "}
+                <span className="font-medium text-ink">{student.name}</span> (
+                <span className="font-mono text-xs">{student.trackingId}</span>).
+              </p>
+            </div>
+          </div>
+
+          <button
+            type="button"
+            onClick={onCancel}
+            aria-label="Close dialog"
+            className="inline-flex min-h-[44px] min-w-[44px] shrink-0 items-center justify-center rounded-control text-muted hover:bg-surface-subtle hover:text-ink transition-colors duration-150 cursor-pointer"
+          >
+            <X size={18} strokeWidth={1.75} aria-hidden="true" />
+          </button>
+        </div>
+
+        <div className="rounded-control border border-danger/25 bg-danger-bg px-3.5 py-2.5 text-xs font-medium text-danger space-y-1">
+          <p>
+            Reopening Step {stage.id} returns the student to Waiting, locks any
+            later stages already completed, and keeps original audit entries.
+          </p>
+          <p className="font-mono">{lockSentence}</p>
+        </div>
+
+        <div className="space-y-1.5">
+          <label
+            htmlFor="correction-reason-input"
+            className="block text-sm font-medium text-ink"
+          >
+            Correction reason (required)
+          </label>
+          <textarea
+            id="correction-reason-input"
+            ref={textareaRef}
+            rows={3}
+            value={reason}
+            onChange={(e) => {
+              setReason(e.target.value);
+              if (errorMsg && e.target.value.trim().length >= 10) {
+                setErrorMsg("");
+              }
+            }}
+            aria-invalid={errorMsg ? "true" : undefined}
+            aria-describedby="correction-reason-help"
+            placeholder="Explain why this stage confirmation is being reverted..."
+            className={`block w-full rounded-control border bg-surface px-3.5 py-2.5 text-sm text-ink placeholder:text-muted transition-colors duration-150 ${
+              errorMsg
+                ? "border-bar-danger focus:outline-bar-danger"
+                : "border-border-strong focus:border-brand"
+            }`}
+          />
+          <div
+            id="correction-reason-help"
+            className="flex flex-wrap items-center justify-between gap-2 text-xs"
+          >
+            <span className={errorMsg ? "font-medium text-danger" : "text-muted"}>
+              {errorMsg || "Minimum 10 characters required for the audit log."}
+            </span>
+            <span className="font-mono tabular-nums text-muted">
+              {trimmedLen} / 10 min
+            </span>
+          </div>
+        </div>
+
+        <div className="flex flex-wrap justify-end gap-2.5 pt-1">
+          <Button variant="secondary" onClick={onCancel}>
+            Cancel
+          </Button>
+          <Button type="submit" variant="danger">
+            Confirm correction
+          </Button>
+        </div>
+      </form>
+    </ModalDialogShell>
+  );
+}

@@ -1,4 +1,4 @@
-import { ArrowRight, Compass, Palette } from "lucide-react";
+import { ArrowRight, Compass, LayoutDashboard, ListChecks, Palette } from "lucide-react";
 import { Link } from "react-router";
 import { StudentLayout } from "../../components/layout/StudentLayout.jsx";
 import { Button } from "../../components/ui/Button.jsx";
@@ -51,6 +51,53 @@ export default function PreviewIndexPage() {
           <section className="rounded-panel border border-border bg-surface p-5 shadow-card flex flex-col justify-between gap-4">
             <div className="space-y-3">
               <div className="flex items-center justify-between gap-2">
+                <IconTile icon={ListChecks} tone="current" />
+                <MonoTag variant="info">STAFF DESK</MonoTag>
+              </div>
+              <div>
+                <h2 className="text-lg font-semibold text-ink">
+                  Staff Counter Queue
+                </h2>
+                <p className="mt-1 text-sm text-muted">
+                  Filterable counter queue with split-pane student details,
+                  category edits (Steps 1 &amp; 3), completions, and audited
+                  corrections.
+                </p>
+              </div>
+            </div>
+
+            <Button as={Link} to="/preview/staff" fullWidth>
+              <span>Open Staff Queue</span>
+              <ArrowRight size={16} strokeWidth={1.75} aria-hidden="true" />
+            </Button>
+          </section>
+
+          <section className="rounded-panel border border-border bg-surface p-5 shadow-card flex flex-col justify-between gap-4">
+            <div className="space-y-3">
+              <div className="flex items-center justify-between gap-2">
+                <IconTile icon={LayoutDashboard} tone="done" />
+                <MonoTag variant="info">ADMIN TELEMETRY</MonoTag>
+              </div>
+              <div>
+                <h2 className="text-lg font-semibold text-ink">
+                  Populated Admin Overview
+                </h2>
+                <p className="mt-1 text-sm text-muted">
+                  Live KPIs, 10-stage pipeline with CSS bar distribution,
+                  department completion table, staff metrics, and activity feed.
+                </p>
+              </div>
+            </div>
+
+            <Button as={Link} to="/preview/admin" fullWidth>
+              <span>Open Admin Overview</span>
+              <ArrowRight size={16} strokeWidth={1.75} aria-hidden="true" />
+            </Button>
+          </section>
+
+          <section className="rounded-panel border border-border bg-surface p-5 shadow-card flex flex-col justify-between gap-4">
+            <div className="space-y-3">
+              <div className="flex items-center justify-between gap-2">
                 <IconTile icon={Compass} tone="brand" />
                 <MonoTag variant="info">MOBILE-FIRST</MonoTag>
               </div>
@@ -78,6 +125,53 @@ export default function PreviewIndexPage() {
 
             <Button as={Link} to="/preview/student" fullWidth>
               <span>Open Student Journey</span>
+              <ArrowRight size={16} strokeWidth={1.75} aria-hidden="true" />
+            </Button>
+          </section>
+
+          <section className="rounded-panel border border-border bg-surface p-5 shadow-card flex flex-col justify-between gap-4">
+            <div className="space-y-3">
+              <div className="flex items-center justify-between gap-2">
+                <IconTile icon={ListChecks} tone="current" />
+                <MonoTag variant="info">STAFF DESK</MonoTag>
+              </div>
+              <div>
+                <h2 className="text-lg font-semibold text-ink">
+                  Staff Counter Queue
+                </h2>
+                <p className="mt-1 text-sm text-muted">
+                  Filterable counter queue with split-pane student details,
+                  category edits (Steps 1 &amp; 3), completions, and audited
+                  corrections.
+                </p>
+              </div>
+            </div>
+
+            <Button as={Link} to="/preview/staff" fullWidth>
+              <span>Open Staff Queue</span>
+              <ArrowRight size={16} strokeWidth={1.75} aria-hidden="true" />
+            </Button>
+          </section>
+
+          <section className="rounded-panel border border-border bg-surface p-5 shadow-card flex flex-col justify-between gap-4">
+            <div className="space-y-3">
+              <div className="flex items-center justify-between gap-2">
+                <IconTile icon={LayoutDashboard} tone="done" />
+                <MonoTag variant="info">ADMIN TELEMETRY</MonoTag>
+              </div>
+              <div>
+                <h2 className="text-lg font-semibold text-ink">
+                  Populated Admin Overview
+                </h2>
+                <p className="mt-1 text-sm text-muted">
+                  Live KPIs, 10-stage pipeline with CSS bar distribution,
+                  department completion table, staff metrics, and activity feed.
+                </p>
+              </div>
+            </div>
+
+            <Button as={Link} to="/preview/admin" fullWidth>
+              <span>Open Admin Overview</span>
               <ArrowRight size={16} strokeWidth={1.75} aria-hidden="true" />
             </Button>
           </section>

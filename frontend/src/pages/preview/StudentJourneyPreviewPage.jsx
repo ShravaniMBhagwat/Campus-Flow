@@ -304,7 +304,7 @@ export default function StudentJourneyPreviewPage() {
                   className="max-w-full"
                 />
                 <span className="font-mono text-[11px] uppercase tracking-wider text-muted">
-                  {journey.student.category}
+                  Category: {journey.student.category}
                 </span>
               </div>
 

@@ -13,7 +13,7 @@ import {
   useRef,
   useState,
 } from "react";
-import { NavLink, useLocation } from "react-router";
+import { NavLink, useLocation, useNavigate } from "react-router";
 import { useAuth } from "../../context/AuthContext.jsx";
 import { useReducedMotion } from "../../hooks/useReducedMotion.js";
 import { getHealth } from "../../lib/api.js";
@@ -380,11 +380,18 @@ export function SidebarShell({
   navLabel,
   topBarTitle,
   topBarActions,
+  // Preview-only props: pass ONLY from dev-only /preview/* pages, never from protected routes.
+  topBanner = null,
+  previewUser = null,
   children,
 }) {
   const { user, logout } = useAuth();
+  const navigate = useNavigate();
   const location = useLocation();
   const isReducedMotion = useReducedMotion();
+
+  const resolvedUser = previewUser || user;
+  const handleSignOut = previewUser ? () => navigate("/preview") : logout;
 
   const [collapsed, setCollapsed] = useState(false);
   const [drawerMounted, setDrawerMounted] = useState(false);
@@ -492,28 +499,34 @@ export function SidebarShell({
   }, [drawerMounted, closeDrawer]);
 
   return (
-    <div className="min-h-screen bg-canvas-tinted md:flex">
+    <div className="min-h-screen bg-canvas-tinted flex flex-col">
       <SkipLink />
+      {topBanner}
 
-      {/* Desktop persistent dark-chrome sidebar */}
-      <aside
-        className={`hidden md:block md:shrink-0 md:border-r md:border-chrome-700 transition-[width] duration-200 ease-[var(--ease-out)] ${
-          collapsed ? "md:w-[72px]" : "md:w-[264px]"
-        }`}
-      >
-        <div className="sticky top-0 h-screen">
-          <SidebarNavPanel
-            sections={sections}
-            navLabel={navLabel}
-            collapsed={collapsed}
-            onToggleCollapse={() => setCollapsed((prev) => !prev)}
-            serverStatus={serverStatus}
-            lastCheckedAt={lastCheckedAt}
-            user={user}
-            onLogout={logout}
-          />
-        </div>
-      </aside>
+      <div className="flex-1 md:flex">
+        {/* Desktop persistent dark-chrome sidebar */}
+        <aside
+          className={`hidden md:block md:shrink-0 md:border-r md:border-chrome-700 transition-[width] duration-200 ease-[var(--ease-out)] ${
+            collapsed ? "md:w-[72px]" : "md:w-[264px]"
+          }`}
+        >
+          <div
+            className={`sticky ${
+              topBanner ? "top-[37px] h-[calc(100vh-37px)]" : "top-0 h-screen"
+            }`}
+          >
+            <SidebarNavPanel
+              sections={sections}
+              navLabel={navLabel}
+              collapsed={collapsed}
+              onToggleCollapse={() => setCollapsed((prev) => !prev)}
+              serverStatus={serverStatus}
+              lastCheckedAt={lastCheckedAt}
+              user={resolvedUser}
+              onLogout={handleSignOut}
+            />
+          </div>
+        </aside>
 
       {/* Main Column */}
       <div className="flex min-w-0 flex-1 flex-col">
@@ -593,8 +606,8 @@ export function SidebarShell({
                 navLabel={navLabel}
                 serverStatus={serverStatus}
                 lastCheckedAt={lastCheckedAt}
-                user={user}
-                onLogout={logout}
+                user={resolvedUser}
+                onLogout={handleSignOut}
                 onNavigate={() => closeDrawer(false)}
                 closeButton={
                   <button
@@ -620,6 +633,7 @@ export function SidebarShell({
             {children}
           </div>
         </main>
+      </div>
       </div>
     </div>
   );

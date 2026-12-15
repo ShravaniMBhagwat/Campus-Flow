@@ -13,6 +13,10 @@ export function DataTable({
   emptyDescription,
   initialSort = null,
   caption,
+  onRowSelect,
+  selectedRowKey = null,
+  footerRow = null,
+  minWidthClass = "min-w-[680px]",
 }) {
   const [sort, setSort] = useState(initialSort);
   const [sortAnnouncement, setSortAnnouncement] = useState("");
@@ -63,7 +67,7 @@ export function DataTable({
       </div>
 
       <div className="overflow-x-auto">
-        <table className="w-full min-w-[680px] border-collapse text-left">
+        <table className={`w-full ${minWidthClass} border-collapse text-left`}>
           {caption && <caption className="sr-only">{caption}</caption>}
           <thead className="sticky top-0 z-10 border-b border-border bg-surface-subtle">
             <tr>
@@ -141,33 +145,74 @@ export function DataTable({
                 ))}
 
               {!loading &&
-                sortedRows.map((row, idx) => (
-                  <tr
-                    key={row[rowKey] ?? idx}
-                    style={
-                      idx < 10 ? { "--i": Math.min(idx, 9) } : undefined
-                    }
-                    className={`hover:bg-surface-subtle transition-colors duration-150 ${
-                      idx < 10 ? "reveal stagger" : ""
-                    }`}
-                  >
-                    {columns.map((col) => (
-                      <td
-                        key={col.key}
-                        className={`px-4 py-3.5 align-middle ${
-                          col.align === "right" ? "text-right" : "text-left"
-                        } ${
-                          col.mono
-                            ? "font-mono text-xs tabular-nums text-ink"
-                            : "text-ink"
-                        }`}
-                      >
-                        {col.render ? col.render(row) : row[col.key] ?? "—"}
-                      </td>
-                    ))}
-                  </tr>
-                ))}
+                sortedRows.map((row, idx) => {
+                  const keyVal = row[rowKey] ?? idx;
+                  const isSelected =
+                    selectedRowKey !== null && selectedRowKey === keyVal;
+
+                  return (
+                    <tr
+                      key={keyVal}
+                      tabIndex={onRowSelect ? 0 : undefined}
+                      aria-selected={onRowSelect ? isSelected : undefined}
+                      onClick={
+                        onRowSelect
+                          ? (e) => {
+                              if (e.target.closest("button, a, select, input")) {
+                                return;
+                              }
+                              onRowSelect(row, e);
+                            }
+                          : undefined
+                      }
+                      onKeyDown={
+                        onRowSelect
+                          ? (e) => {
+                              if (e.key === "Enter") {
+                                if (e.target.closest("button, a, select, input")) {
+                                  return;
+                                }
+                                e.preventDefault();
+                                onRowSelect(row, e);
+                              }
+                            }
+                          : undefined
+                      }
+                      style={
+                        idx < 10 ? { "--i": Math.min(idx, 9) } : undefined
+                      }
+                      className={`transition-colors duration-150 ${
+                        onRowSelect ? "cursor-pointer" : ""
+                      } ${
+                        isSelected
+                          ? "bg-brand-soft/65"
+                          : "hover:bg-surface-subtle"
+                      } ${idx < 10 ? "reveal stagger" : ""}`}
+                    >
+                      {columns.map((col) => (
+                        <td
+                          key={col.key}
+                          className={`px-4 py-3.5 align-middle ${
+                            col.align === "right" ? "text-right" : "text-left"
+                          } ${
+                            col.mono
+                              ? "font-mono text-xs tabular-nums text-ink"
+                              : "text-ink"
+                          }`}
+                        >
+                          {col.render ? col.render(row) : row[col.key] ?? "—"}
+                        </td>
+                      ))}
+                    </tr>
+                  );
+                })}
             </tbody>
+          )}
+
+          {!loading && sortedRows.length > 0 && footerRow && (
+            <tfoot className="border-t-2 border-border bg-surface-subtle text-sm font-semibold text-ink">
+              {footerRow}
+            </tfoot>
           )}
         </table>
       </div>
