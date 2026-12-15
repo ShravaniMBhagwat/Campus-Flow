@@ -94,7 +94,7 @@ export function DataTable({
                       <button
                         type="button"
                         onClick={() => toggleSort(col)}
-                        className={`inline-flex min-h-[32px] items-center gap-1.5 rounded-tag px-1 -mx-1 hover:text-ink transition-colors duration-150 cursor-pointer ${
+                        className={`inline-flex min-h-[44px] items-center gap-1.5 rounded-tag px-1 -mx-1 hover:text-ink transition-colors duration-150 cursor-pointer ${
                           isSorted ? "text-ink" : "text-muted"
                         }`}
                       >

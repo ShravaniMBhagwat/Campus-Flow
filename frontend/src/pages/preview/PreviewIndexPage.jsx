@@ -1,4 +1,4 @@
-import { ArrowRight, Compass, LayoutDashboard, ListChecks, Palette } from "lucide-react";
+import { ArrowRight, Compass, LayoutDashboard, ListChecks, Palette, ScanLine } from "lucide-react";
 import { Link } from "react-router";
 import { StudentLayout } from "../../components/layout/StudentLayout.jsx";
 import { Button } from "../../components/ui/Button.jsx";
@@ -48,6 +48,29 @@ export default function PreviewIndexPage() {
         />
 
         <div className="grid gap-4 sm:grid-cols-2">
+          <section className="rounded-panel border border-border bg-surface p-5 shadow-card flex flex-col justify-between gap-4">
+            <div className="space-y-3">
+              <div className="flex items-center justify-between gap-2">
+                <IconTile icon={ScanLine} tone="brand" />
+                <MonoTag variant="info">QR ENTRY</MonoTag>
+              </div>
+              <div>
+                <h2 className="text-lg font-semibold text-ink">
+                  Student Entry
+                </h2>
+                <p className="mt-1 text-sm text-muted">
+                  Mobile-first CAP and mobile-last-four lookup preview for
+                  students arriving at Reception.
+                </p>
+              </div>
+            </div>
+
+            <Button as={Link} to="/preview/student-entry" fullWidth>
+              <span>Open Student Entry</span>
+              <ArrowRight size={16} strokeWidth={1.75} aria-hidden="true" />
+            </Button>
+          </section>
+
           <section className="rounded-panel border border-border bg-surface p-5 shadow-card flex flex-col justify-between gap-4">
             <div className="space-y-3">
               <div className="flex items-center justify-between gap-2">

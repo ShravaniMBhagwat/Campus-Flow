@@ -91,6 +91,29 @@ export function StudentDetailPanel({
       if (event.key === "Escape" && modalCount <= 1) {
         event.preventDefault();
         onClose();
+        return;
+      }
+
+      if (
+        event.key === "Tab" &&
+        isMobileViewport &&
+        panelRef.current &&
+        modalCount <= 1
+      ) {
+        const focusables = panelRef.current.querySelectorAll(
+          'a[href], button:not([disabled]), textarea:not([disabled]), input:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex="-1"])',
+        );
+        if (focusables.length === 0) return;
+
+        const first = focusables[0];
+        const last = focusables[focusables.length - 1];
+        if (event.shiftKey && document.activeElement === first) {
+          event.preventDefault();
+          last.focus();
+        } else if (!event.shiftKey && document.activeElement === last) {
+          event.preventDefault();
+          first.focus();
+        }
       }
     }
 

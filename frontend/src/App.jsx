@@ -4,9 +4,10 @@ import {
   UserCheck,
   Users,
 } from "lucide-react";
-import { Route, Routes } from "react-router";
+import { Navigate, Route, Routes } from "react-router";
 import { ProtectedRoute } from "./components/auth/ProtectedRoute.jsx";
 import { AdminLayout } from "./components/layout/AdminLayout.jsx";
+import { StudentDashboardLayout } from "./components/layout/StudentDashboardLayout.jsx";
 import { StaffLayout } from "./components/layout/StaffLayout.jsx";
 import AdminOverviewPage from "./pages/admin/AdminOverviewPage.jsx";
 import { AdminSectionPage } from "./pages/admin/AdminSectionPage.jsx";
@@ -19,6 +20,9 @@ import StaffQueuePreviewPage from "./pages/preview/StaffQueuePreviewPage.jsx";
 import StudentJourneyPreviewPage from "./pages/preview/StudentJourneyPreviewPage.jsx";
 import StaffQueuePage from "./pages/StaffQueuePage.jsx";
 import StudentEntryPage from "./pages/StudentEntryPage.jsx";
+import StudentDashboardPage from "./pages/student/StudentDashboardPage.jsx";
+import StudentLoginPage from "./pages/student/StudentLoginPage.jsx";
+import StudentEntryPreviewPage from "./pages/preview/StudentEntryPreviewPage.jsx";
 
 const STUDENT_COLUMNS = [
   { key: "capNumber", label: "CAP Number", sortable: true, mono: true },
@@ -51,6 +55,16 @@ export default function App() {
     <Routes>
       <Route path="/" element={<StudentEntryPage />} />
       <Route path="/login" element={<LoginPage />} />
+      <Route path="/student/login" element={<StudentLoginPage />} />
+      <Route path="/student" element={<Navigate to="/student/dashboard" replace />} />
+      <Route
+        path="/student/*"
+        element={
+          <StudentDashboardLayout>
+            <StudentDashboardPage />
+          </StudentDashboardLayout>
+        }
+      />
 
       <Route
         path="/staff"
@@ -131,6 +145,7 @@ export default function App() {
           <Route path="/design-system" element={<DesignSystemPage />} />
           <Route path="/preview" element={<PreviewIndexPage />} />
           <Route path="/preview/student" element={<StudentJourneyPreviewPage />} />
+          <Route path="/preview/student-entry" element={<StudentEntryPreviewPage />} />
           <Route path="/preview/staff" element={<StaffQueuePreviewPage />} />
           <Route path="/preview/admin" element={<AdminOverviewPreviewPage />} />
         </>

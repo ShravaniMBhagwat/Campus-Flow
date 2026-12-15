@@ -383,6 +383,7 @@ export function SidebarShell({
   // Preview-only props: pass ONLY from dev-only /preview/* pages, never from protected routes.
   topBanner = null,
   previewUser = null,
+  previewSignOutTo = "/preview",
   children,
 }) {
   const { user, logout } = useAuth();
@@ -391,7 +392,7 @@ export function SidebarShell({
   const isReducedMotion = useReducedMotion();
 
   const resolvedUser = previewUser || user;
-  const handleSignOut = previewUser ? () => navigate("/preview") : logout;
+  const handleSignOut = previewUser ? () => navigate(previewSignOutTo) : logout;
 
   const [collapsed, setCollapsed] = useState(false);
   const [drawerMounted, setDrawerMounted] = useState(false);
