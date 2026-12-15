@@ -1,10 +1,132 @@
+import {
+  ClipboardList,
+  SlidersHorizontal,
+  UserCheck,
+  Users,
+} from "lucide-react";
 import { Route, Routes } from "react-router";
-import HomePage from "./pages/HomePage.jsx";
+import { ProtectedRoute } from "./components/auth/ProtectedRoute.jsx";
+import { AdminLayout } from "./components/layout/AdminLayout.jsx";
+import { StaffLayout } from "./components/layout/StaffLayout.jsx";
+import AdminOverviewPage from "./pages/admin/AdminOverviewPage.jsx";
+import { AdminSectionPage } from "./pages/admin/AdminSectionPage.jsx";
+import DesignSystemPage from "./pages/DesignSystemPage.jsx";
+import LoginPage from "./pages/LoginPage.jsx";
+import NotFoundPage from "./pages/NotFoundPage.jsx";
+import StaffQueuePage from "./pages/StaffQueuePage.jsx";
+import StudentEntryPage from "./pages/StudentEntryPage.jsx";
+
+const STUDENT_COLUMNS = [
+  { key: "capNumber", label: "CAP Number", sortable: true, mono: true },
+  { key: "name", label: "Student", sortable: true },
+  { key: "department", label: "Department", sortable: true },
+  { key: "category", label: "Category", sortable: true },
+  { key: "round", label: "Round", sortable: true, mono: true },
+  { key: "status", label: "Journey Status", sortable: true },
+];
+
+const ACTIVITY_COLUMNS = [
+  { key: "createdAt", label: "Time (IST)", sortable: true, mono: true },
+  { key: "trackingId", label: "Tracking ID", sortable: true, mono: true },
+  { key: "action", label: "Action", sortable: true },
+  { key: "stage", label: "Stage", sortable: true },
+  { key: "performedBy", label: "Performed by", sortable: true },
+  { key: "reason", label: "Reason" },
+];
+
+const STAFF_COLUMNS = [
+  { key: "name", label: "Staff member", sortable: true },
+  { key: "email", label: "Email", sortable: true, mono: true },
+  { key: "stages", label: "Assigned stages" },
+  { key: "department", label: "Default department", sortable: true },
+  { key: "status", label: "Status", sortable: true },
+];
 
 export default function App() {
   return (
     <Routes>
-      <Route path="/" element={<HomePage />} />
+      <Route path="/" element={<StudentEntryPage />} />
+      <Route path="/login" element={<LoginPage />} />
+
+      <Route
+        path="/staff"
+        element={
+          <ProtectedRoute allowedRoles={["STAFF"]}>
+            <StaffLayout />
+          </ProtectedRoute>
+        }
+      >
+        <Route index element={<StaffQueuePage />} />
+      </Route>
+
+      <Route
+        path="/admin"
+        element={
+          <ProtectedRoute allowedRoles={["ADMIN"]}>
+            <AdminLayout />
+          </ProtectedRoute>
+        }
+      >
+        <Route index element={<AdminOverviewPage />} />
+        <Route
+          path="students"
+          element={
+            <AdminSectionPage
+              title="Students"
+              description="Imported CAP roster and individual student admission journeys."
+              icon={Users}
+              columns={STUDENT_COLUMNS}
+              emptyTitle="Student roster management arrives in a later module"
+              emptyDescription="Here administrators will search imported CAP records, filter by department or category, and inspect individual student journeys."
+            />
+          }
+        />
+        <Route
+          path="activity"
+          element={
+            <AdminSectionPage
+              title="Activity"
+              description="Append-only audit trail of stage completions, resets, and category edits."
+              icon={ClipboardList}
+              columns={ACTIVITY_COLUMNS}
+              emptyTitle="Audit activity feed arrives in a later module"
+              emptyDescription="Every stage completion, reset reason, and category change will be recorded chronologically here so coordinators can trace any student record."
+            />
+          }
+        />
+        <Route
+          path="staff"
+          element={
+            <AdminSectionPage
+              title="Staff"
+              description="Counter staff accounts, active status, and assigned stage permissions."
+              icon={UserCheck}
+              columns={STAFF_COLUMNS}
+              emptyTitle="Staff assignment management arrives in a later module"
+              emptyDescription="Administrators will create counter staff logins, map them to stages 1–10, and deactivate accounts cleanly without losing audit history."
+            />
+          }
+        />
+        <Route
+          path="settings"
+          element={
+            <AdminSectionPage
+              title="Settings"
+              description="Department coordinator phone numbers and campus location instructions."
+              icon={SlidersHorizontal}
+              variant="settings"
+              emptyTitle="Campus configuration arrives in a later module"
+              emptyDescription="Coordinators will edit department phone numbers, stage room locations, and student instructions shown along the 10-stage route."
+            />
+          }
+        />
+      </Route>
+
+      {import.meta.env.DEV && (
+        <Route path="/design-system" element={<DesignSystemPage />} />
+      )}
+
+      <Route path="*" element={<NotFoundPage />} />
     </Routes>
   );
 }

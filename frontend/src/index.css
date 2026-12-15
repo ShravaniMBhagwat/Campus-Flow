@@ -1,1 +1,191 @@
+@import "@fontsource/ibm-plex-sans/400.css";
+@import "@fontsource/ibm-plex-sans/500.css";
+@import "@fontsource/ibm-plex-sans/600.css";
+@import "@fontsource/ibm-plex-mono/500.css";
 @import "tailwindcss";
+
+@theme {
+  /* Disable default Tailwind colour palette so only Wayfinding tokens are available */
+  --color-*: initial;
+
+  --color-white: #ffffff;
+  --color-transparent: transparent;
+
+  /* Dark chrome (sidebar, login left panel, brand tile) */
+  --color-chrome-950: #0a1b2a;
+  --color-chrome-900: #0f2438;
+  --color-chrome-700: #1f3e5a;
+  --color-chrome-outline: #3a5e80;
+  --color-on-chrome: #e8eef5;
+  --color-on-chrome-muted: #9db0c4;
+  --color-signal: #f5b324;
+
+  /* Light surfaces & ink */
+  --color-canvas: #eef2f6;
+  --color-surface: #ffffff;
+  --color-surface-subtle: #f7f9fb;
+  --color-ink: #0f2236;
+  --color-muted: #52667a;
+  --color-border: #d9e0e8;
+  --color-border-strong: #7a8b9f;
+
+  /* Brand */
+  --color-brand: #1553a6;
+  --color-brand-hover: #0f4287;
+  --color-brand-soft: #e6eef9;
+
+  /* Status text & pill backgrounds */
+  --color-current: #7a4b00;
+  --color-current-bg: #fff1cc;
+  --color-done: #14632f;
+  --color-done-bg: #ddf4e4;
+  --color-locked: #46566a;
+  --color-locked-bg: #e9eef3;
+  --color-danger: #a4261b;
+  --color-danger-bg: #fde7e4;
+  --color-info: #1553a6;
+  --color-info-bg: #e6eef9;
+
+  /* Status bars & indicator dots (WCAG >= 3:1 adjusted) */
+  --color-bar-done: #1e9e55;
+  --color-bar-current: #b87a00;
+  --color-bar-danger: #d9382b;
+  --color-bar-brand: #1553a6;
+  --color-bar-locked: #7a8b9f;
+
+  /* Typography */
+  --font-sans:
+    "IBM Plex Sans", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI",
+    sans-serif;
+  --font-mono:
+    "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas,
+    monospace;
+
+  /* Radii */
+  --radius-tag: 6px;
+  --radius-control: 8px;
+  --radius-panel: 12px;
+
+  /* Shadows */
+  --shadow-card:
+    0 1px 2px rgb(15 34 54 / 0.06), 0 8px 24px -12px rgb(15 34 54 / 0.14);
+  --shadow-float:
+    0 4px 12px rgb(15 34 54 / 0.1), 0 16px 32px -12px rgb(15 34 54 / 0.18);
+}
+
+@layer base {
+  html,
+  body {
+    background-color: var(--color-canvas);
+    color: var(--color-ink);
+    font-family: var(--font-sans);
+    font-size: 16px;
+    line-height: 1.5;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--color-brand);
+    outline-offset: 2px;
+  }
+}
+
+.bg-canvas-tinted {
+  background-color: var(--color-canvas);
+  background-image: radial-gradient(
+    circle at 92% 4%,
+    rgb(21 83 166 / 0.06),
+    transparent 45%
+  );
+}
+
+.bg-floorplan-dots {
+  background-image: radial-gradient(
+    rgb(232 238 245 / 0.055) 1px,
+    transparent 1px
+  );
+  background-size: 20px 20px;
+}
+
+.focus-dark:focus-visible {
+  outline: 2px solid var(--color-signal);
+  outline-offset: 2px;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+@keyframes page-enter {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.animate-page-enter {
+  animation: page-enter 180ms cubic-bezier(0.2, 0, 0, 1) both;
+}
+
+@keyframes stop-reveal {
+  from {
+    opacity: 0;
+    transform: translateX(-6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+.animate-stop-reveal {
+  animation: stop-reveal 260ms cubic-bezier(0.2, 0, 0, 1) both;
+}
+
+@keyframes signal-pulse {
+  0%,
+  100% {
+    box-shadow: 0 0 0 0 rgb(245 179 36 / 0.45);
+  }
+  50% {
+    box-shadow: 0 0 0 5px rgb(245 179 36 / 0);
+  }
+}
+
+.animate-signal-pulse {
+  animation: signal-pulse 2.2s ease-in-out infinite;
+}
+
+@keyframes shimmer {
+  0% {
+    background-position: -200% 0;
+  }
+  100% {
+    background-position: 200% 0;
+  }
+}
+
+.skeleton-shimmer {
+  background: linear-gradient(
+    90deg,
+    var(--color-locked-bg) 25%,
+    var(--color-surface-subtle) 50%,
+    var(--color-locked-bg) 75%
+  );
+  background-size: 200% 100%;
+  animation: shimmer 1.4s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+  }
+}
