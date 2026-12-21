@@ -45,6 +45,16 @@ export async function authenticate(req, res, next) {
     });
   }
 
+  const role = payload?.role;
+  if (role !== "ADMIN" && role !== "STAFF") {
+    return res.status(401).json({
+      error: {
+        code: "INVALID_TOKEN",
+        message: "Invalid token",
+      },
+    });
+  }
+
   const userId = Number(payload.sub);
   if (!Number.isInteger(userId) || userId <= 0) {
     return res.status(401).json({

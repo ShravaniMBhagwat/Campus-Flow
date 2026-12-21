@@ -7,6 +7,7 @@ import { notFound } from "./middleware/notFound.js";
 import authRouter from "./routes/auth.js";
 import devTestRouter from "./routes/devTest.js";
 import healthRouter from "./routes/health.js";
+import studentRouter from "./routes/student.js";
 
 const app = express();
 
@@ -21,6 +22,7 @@ app.use(express.json());
 
 app.use("/api/health", healthRouter);
 app.use("/api/auth", authRouter);
+app.use("/api/student", studentRouter);
 
 if (env.NODE_ENV === "development") {
   app.use("/api/dev-test", devTestRouter);

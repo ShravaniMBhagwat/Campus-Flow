@@ -27,6 +27,13 @@ const envSchema = z.object({
     .positive()
     .default(15 * 60 * 1000),
   LOGIN_RATE_LIMIT_MAX: z.coerce.number().int().positive().default(20),
+  STUDENT_JWT_EXPIRES_IN: z.string().min(1).default("12h"),
+  STUDENT_RATE_LIMIT_WINDOW_MS: z.coerce
+    .number()
+    .int()
+    .positive()
+    .default(15 * 60 * 1000),
+  STUDENT_RATE_LIMIT_MAX: z.coerce.number().int().positive().default(100),
 });
 
 const parsed = envSchema.safeParse(process.env);
