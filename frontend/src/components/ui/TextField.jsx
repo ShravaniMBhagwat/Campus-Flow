@@ -7,6 +7,7 @@ export function TextField({
   type = "text",
   hint,
   error,
+  inputRef,
   className = "",
   inputClassName = "",
   ...rest
@@ -33,6 +34,7 @@ export function TextField({
       <div className="relative">
         <input
           id={inputId}
+          ref={inputRef}
           type={resolvedType}
           aria-invalid={error ? "true" : undefined}
           aria-describedby={describedBy}

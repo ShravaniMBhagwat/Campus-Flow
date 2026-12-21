@@ -20,6 +20,7 @@ import StaffQueuePreviewPage from "./pages/preview/StaffQueuePreviewPage.jsx";
 import StudentJourneyPreviewPage from "./pages/preview/StudentJourneyPreviewPage.jsx";
 import StaffQueuePage from "./pages/StaffQueuePage.jsx";
 import StudentEntryPage from "./pages/StudentEntryPage.jsx";
+import StudentJourneyPage from "./pages/StudentJourneyPage.jsx";
 import StudentDashboardPage from "./pages/student/StudentDashboardPage.jsx";
 import StudentLoginPage from "./pages/student/StudentLoginPage.jsx";
 import StudentEntryPreviewPage from "./pages/preview/StudentEntryPreviewPage.jsx";
@@ -54,6 +55,7 @@ export default function App() {
   return (
     <Routes>
       <Route path="/" element={<StudentEntryPage />} />
+      <Route path="/journey" element={<StudentJourneyPage />} />
       <Route path="/login" element={<LoginPage />} />
       <Route path="/student/login" element={<StudentLoginPage />} />
       <Route path="/student" element={<Navigate to="/student/dashboard" replace />} />

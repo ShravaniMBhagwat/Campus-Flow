@@ -6,8 +6,10 @@ export function RouteLine({
   stops = [],
   orientation = "vertical",
   theme = "light",
+  compact = false,
   stagger = false,
   animateDraw = false,
+  drawDurationMs = 300,
   showStatusIcons = false,
   ariaLabel = "Admission route stages",
   reducedMotionOverride = false,
@@ -26,6 +28,64 @@ export function RouteLine({
     const raf = requestAnimationFrame(() => setDrawn(true));
     return () => cancelAnimationFrame(raf);
   }, [animateDraw, isReduced]);
+
+  if (orientation === "horizontal" && compact) {
+    return (
+      <ol
+        aria-label={ariaLabel}
+        className="relative grid w-full grid-cols-10 items-center pt-1 pb-1"
+      >
+        <div
+          aria-hidden="true"
+          style={{
+            transformOrigin: "left center",
+            transform: drawn ? "scaleX(1)" : "scaleX(0)",
+            transitionDuration: isReduced ? "0ms" : `${drawDurationMs}ms`,
+          }}
+          className={`absolute left-[5%] right-[5%] top-[11px] h-[2px] transition-transform ease-[var(--ease-out)] ${
+            isDark ? "bg-chrome-700" : "bg-border"
+          }`}
+        />
+        {stops.map((stop, idx) => {
+          const isDone = stop.status === "done";
+          const isCurrent = stop.status === "current";
+          const code = stop.code || String(idx + 1).padStart(2, "0");
+
+          return (
+            <li
+              key={stop.id ?? code}
+              title={stop.label || `Step ${code}`}
+              aria-label={stop.label ? `${code} ${stop.label}` : `Step ${code}`}
+              style={
+                stagger && !isReduced
+                  ? { animationDelay: `${Math.round((idx / Math.max(1, stops.length - 1)) * drawDurationMs)}ms` }
+                  : undefined
+              }
+              className={`relative z-10 flex flex-col items-center ${
+                stagger && !isReduced ? "animate-stop-pop" : ""
+              }`}
+            >
+              <span
+                aria-hidden="true"
+                className={`flex h-3.5 w-3.5 items-center justify-center rounded-full border-2 ${
+                  isDone
+                    ? "border-bar-done bg-bar-done"
+                    : isCurrent
+                      ? "border-signal bg-surface"
+                      : "border-border-strong bg-surface"
+                }`}
+              >
+                {isCurrent && <span className="h-1 w-1 rounded-full bg-signal" />}
+              </span>
+              <span className="mt-1.5 font-mono text-[11px] leading-none tabular-nums text-muted">
+                {code}
+              </span>
+            </li>
+          );
+        })}
+      </ol>
+    );
+  }
 
   if (orientation === "horizontal") {
     return (

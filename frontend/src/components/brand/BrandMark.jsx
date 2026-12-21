@@ -2,6 +2,7 @@ export function BrandMark({
   tone = "light",
   compact = false,
   iconOnly = false,
+  tagline = "ADMISSION TRACKING",
 }) {
   const isDark = tone === "dark";
   const tileSize = compact ? 34 : 40;
@@ -69,7 +70,7 @@ export function BrandMark({
               isDark ? "text-on-chrome-muted" : "text-muted"
             }`}
           >
-            ADMISSION TRACKING
+            {tagline}
           </span>
         </span>
       )}
