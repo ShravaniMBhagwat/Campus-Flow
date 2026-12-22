@@ -4,6 +4,7 @@ import helmet from "helmet";
 import { env } from "./config/env.js";
 import { errorHandler } from "./middleware/errorHandler.js";
 import { notFound } from "./middleware/notFound.js";
+import adminRouter from "./routes/admin.js";
 import authRouter from "./routes/auth.js";
 import devTestRouter from "./routes/devTest.js";
 import healthRouter from "./routes/health.js";
@@ -23,6 +24,7 @@ app.use(express.json());
 
 app.use("/api/health", healthRouter);
 app.use("/api/auth", authRouter);
+app.use("/api/admin", adminRouter);
 app.use("/api/staff", staffRouter);
 app.use("/api/student", studentRouter);
 
