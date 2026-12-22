@@ -10,12 +10,14 @@ import {
 } from "lucide-react";
 import { Button } from "../ui/Button.jsx";
 import { DataTable } from "../ui/DataTable.jsx";
+import { ErrorState } from "../ui/ErrorState.jsx";
 import { KpiTile } from "../ui/KpiTile.jsx";
 import { MonoTag } from "../ui/MonoTag.jsx";
 import { PageHeader } from "../ui/PageHeader.jsx";
 import { ProgressBar } from "../ui/ProgressBar.jsx";
 import { RouteLine } from "../ui/RouteLine.jsx";
 import { SectionTitle } from "../ui/SectionTitle.jsx";
+import { Skeleton } from "../ui/Skeleton.jsx";
 
 const STAGE_SHORT_LABELS = {
   1: "Reception",
@@ -38,22 +40,39 @@ function activityVariant(action) {
 
 function activityBadgeText(entry) {
   if (entry.action === "STAGE_RESET") {
-    return `${entry.previousStatus} → ${entry.newStatus}`;
+    if (entry.previousStatus && entry.newStatus) {
+      return `${entry.previousStatus} → ${entry.newStatus}`;
+    }
+    return "RESET";
   }
   if (entry.action === "CATEGORY_CHANGED") return "CATEGORY";
   return "COMPLETED";
 }
 
 function formatActivitySummary(entry) {
+  const subject = entry.studentName
+    ? `${entry.studentName} (${entry.trackingId})`
+    : entry.trackingId;
+  const stepLabel = entry.stageId
+    ? `Step ${entry.stageId}${entry.stageName ? ` (${entry.stageName})` : ""}`
+    : "Category";
+
   if (entry.action === "STAGE_RESET") {
     const verb =
-      entry.newStatus === "LOCKED" ? "locked" : "reopened";
-    return `${entry.studentName} (${entry.trackingId}) — Step ${entry.stageId} ${verb}`;
+      entry.newStatus === "LOCKED"
+        ? "locked"
+        : entry.newStatus === "PENDING"
+          ? "reopened"
+          : "reset";
+    return `${subject} — ${stepLabel} ${verb}`;
   }
   if (entry.action === "CATEGORY_CHANGED") {
-    return `${entry.studentName} (${entry.trackingId}) — ${entry.previousStatus} → ${entry.newStatus}`;
+    if (entry.previousStatus && entry.newStatus) {
+      return `${subject} — ${entry.previousStatus} → ${entry.newStatus}`;
+    }
+    return `${subject} — Admission category updated`;
   }
-  return `${entry.studentName} (${entry.trackingId}) — Step ${entry.stageId} (${entry.stageName})`;
+  return `${subject} — ${stepLabel}`;
 }
 
 export function AdminOverviewView({
@@ -64,8 +83,56 @@ export function AdminOverviewView({
   totalsRow,
   staffCompletions = [],
   recentActivity = [],
+  loading = false,
+  error = "",
+  forbidden = false,
+  reconnecting = false,
+  onRetry = null,
   onResetDemo,
+  headerDescription = "Live throughput across all 10 campus admission counters.",
+  headerBadge = <MonoTag variant="live">LIVE TELEMETRY</MonoTag>,
+  registeredCaption = "Imported CAP admission roster",
 }) {
+  if (loading && !kpis) {
+    return (
+      <div className="space-y-6" aria-label="Loading admission overview">
+        <PageHeader
+          title="Admission Overview"
+          description={headerDescription}
+          badge={headerBadge}
+        />
+        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+          {Array.from({ length: 4 }).map((_, idx) => (
+            <Skeleton key={idx} className="h-28 w-full rounded-panel" />
+          ))}
+        </div>
+        <Skeleton className="h-64 w-full rounded-panel" />
+        <Skeleton className="h-72 w-full rounded-panel" />
+      </div>
+    );
+  }
+
+  if (error && !kpis) {
+    return (
+      <div className="space-y-6">
+        <PageHeader title="Admission Overview" description={headerDescription} />
+        <ErrorState
+          title={forbidden ? "Administrator access required" : "Could not load overview"}
+          message={error}
+          retryLabel={!forbidden && onRetry ? "Try again" : undefined}
+          onRetry={!forbidden ? onRetry : undefined}
+        />
+      </div>
+    );
+  }
+
+  const safeKpis = kpis || {
+    totalStudents: 0,
+    inProgressCount: 0,
+    completedCount: 0,
+    correctionsLogged: 0,
+  };
+
   const pipelineStops = pipelineStages.map((stage) => ({
     id: stage.id,
     code: stage.code,
@@ -83,7 +150,9 @@ export function AdminOverviewView({
       render: (row) => (
         <div className="min-w-0">
           <p className="font-medium text-ink">{row.department}</p>
-          <p className="font-mono text-[11px] text-muted">{row.code}</p>
+          {row.code && (
+            <p className="font-mono text-[11px] text-muted">{row.code}</p>
+          )}
         </div>
       ),
     },
@@ -134,7 +203,11 @@ export function AdminOverviewView({
       render: (row) => (
         <div className="min-w-0">
           <p className="font-medium text-ink">{row.name}</p>
-          <p className="font-mono text-[11px] text-muted">{row.email}</p>
+          {(row.email || row.lastActivityLabel) && (
+            <p className="font-mono text-[11px] text-muted">
+              {row.email || row.lastActivityLabel}
+            </p>
+          )}
         </div>
       ),
     },
@@ -164,8 +237,17 @@ export function AdminOverviewView({
     <div className="space-y-6">
       <PageHeader
         title="Admission Overview"
-        description="Live throughput across all 10 admission counters, derived from the demo admission roster."
-        badge={<MonoTag variant="info">DEMO TELEMETRY</MonoTag>}
+        description={headerDescription}
+        badge={
+          <div className="flex flex-wrap items-center gap-2">
+            {headerBadge}
+            {reconnecting && (
+              <MonoTag variant="warn" aria-live="polite">
+                Reconnecting...
+              </MonoTag>
+            )}
+          </div>
+        }
         actions={
           onResetDemo && (
             <Button type="button" variant="secondary" size="sm" onClick={onResetDemo}>
@@ -181,15 +263,15 @@ export function AdminOverviewView({
         <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
           <KpiTile
             label="Students registered"
-            value={kpis.totalStudents}
+            value={safeKpis.totalStudents}
             icon={Users}
             tone="brand"
             accent="brand"
-            caption="120 students per department (10 branches)"
+            caption={registeredCaption}
           />
           <KpiTile
             label="Journeys in progress"
-            value={kpis.inProgressCount}
+            value={safeKpis.inProgressCount}
             icon={Clock}
             tone="current"
             accent="current"
@@ -197,7 +279,7 @@ export function AdminOverviewView({
           />
           <KpiTile
             label="Admissions completed"
-            value={kpis.completedCount}
+            value={safeKpis.completedCount}
             icon={CheckCircle2}
             tone="done"
             accent="done"
@@ -205,7 +287,7 @@ export function AdminOverviewView({
           />
           <KpiTile
             label="Corrections logged"
-            value={kpis.correctionsLogged}
+            value={safeKpis.correctionsLogged}
             icon={ClipboardList}
             tone="danger"
             accent="danger"
@@ -248,7 +330,7 @@ export function AdminOverviewView({
               Waiting students per stage (proportional CSS bars)
             </h3>
             <span className="font-mono text-[11px] tabular-nums text-muted">
-              Total in pipeline: {kpis.inProgressCount}
+              Total in pipeline: {safeKpis.inProgressCount}
             </span>
           </div>
 
@@ -285,7 +367,9 @@ export function AdminOverviewView({
                       className={`h-full rounded-full transition-[width] duration-300 ease-[var(--ease-out)] ${
                         stage.isBusiest ? "bg-bar-current" : "bg-bar-brand"
                       }`}
-                      style={{ width: `${Math.max(2, stage.sharePercent)}%` }}
+                      style={{
+                        width: `${stage.waitingCount > 0 ? Math.max(2, stage.sharePercent) : 0}%`,
+                      }}
                     />
                   </div>
                 </div>
@@ -342,12 +426,11 @@ export function AdminOverviewView({
         />
       </section>
 
-      {/* Bottom Split: Recent Activity + Staff-wise Completions */}
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-12 items-start">
-        <section
-          aria-label="Recent activity"
-          className="lg:col-span-7 rounded-panel border border-border bg-surface p-5 sm:p-6 shadow-card space-y-4"
-        >
+      {/* Recent Activity (full width) */}
+      <section
+        aria-label="Recent activity"
+        className="rounded-panel border border-border bg-surface p-5 sm:p-6 shadow-card space-y-4"
+      >
           <SectionTitle
             title="Recent activity"
             description="Latest 8 stage completions, category checks, and status corrections."
@@ -359,62 +442,74 @@ export function AdminOverviewView({
             }
           />
 
-          <ul className="divide-y divide-border">
-            {recentActivity.map((entry) => (
-              <li key={entry.id} className="py-3 first:pt-0 last:pb-0 space-y-1">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex flex-wrap items-center gap-2 min-w-0">
-                    <MonoTag variant={activityVariant(entry.action)}>
-                      {activityBadgeText(entry)}
-                    </MonoTag>
-                    <span className="text-xs font-medium text-ink">
-                      {entry.performedBy}
+          {recentActivity.length === 0 ? (
+            <p className="rounded-control border border-border bg-surface-subtle px-3.5 py-4 text-sm text-muted">
+              No stage activity recorded yet.
+            </p>
+          ) : (
+            <ul className="divide-y divide-border">
+              {recentActivity.map((entry) => (
+                <li key={entry.id} className="py-3 first:pt-0 last:pb-0 space-y-1">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex flex-wrap items-center gap-2 min-w-0">
+                      <MonoTag variant={activityVariant(entry.action)}>
+                        {activityBadgeText(entry)}
+                      </MonoTag>
+                      <span className="text-xs font-medium text-ink">
+                        {entry.performedBy}
+                      </span>
+                    </div>
+                    <span className="font-mono text-[11px] tabular-nums text-muted">
+                      {entry.timestampLabel}
                     </span>
                   </div>
-                  <span className="font-mono text-[11px] tabular-nums text-muted">
-                    {entry.timestampLabel}
-                  </span>
-                </div>
 
-                <p className="text-sm text-ink">
-                  {formatActivitySummary(entry)}
-                </p>
-
-                {entry.reason && (
-                  <p className="rounded-tag border border-border bg-surface-subtle px-2.5 py-1.5 text-xs text-muted">
-                    <span className="font-medium text-ink">Reason:</span>{" "}
-                    {entry.reason}
+                  <p className="text-sm text-ink break-words">
+                    {formatActivitySummary(entry)}
                   </p>
-                )}
-              </li>
-            ))}
-          </ul>
-        </section>
 
-        <section
-          aria-label="Staff-wise completions"
-          className="lg:col-span-5 space-y-4"
-        >
-          <SectionTitle
-            title="Staff-wise completions"
-            description="Verified completions and correction actions handled at each stage desk."
-            actions={
-              <MonoTag variant="info">
-                <UserCheck size={12} strokeWidth={1.75} className="mr-1" aria-hidden="true" />
-                10 COUNTERS
-              </MonoTag>
-            }
-          />
+                  {entry.referenceNumber && (
+                    <p className="font-mono text-xs text-muted">
+                      Receipt / Ref: {entry.referenceNumber}
+                    </p>
+                  )}
 
-          <DataTable
-            caption="Staff-wise stage completions and corrections"
-            columns={staffColumns}
-            rows={staffCompletions}
-            rowKey="id"
-            minWidthClass="min-w-[420px]"
-          />
-        </section>
-      </div>
+                  {entry.reason && (
+                    <p className="rounded-tag border border-border bg-surface-subtle px-2.5 py-1.5 text-xs text-muted">
+                      <span className="font-medium text-ink">Reason:</span>{" "}
+                      {entry.reason}
+                    </p>
+                  )}
+                </li>
+              ))}
+            </ul>
+          )}
+      </section>
+
+      {/* Staff-wise Completions (full width so it never scrolls sideways on desktop) */}
+      <section
+        aria-label="Staff-wise completions"
+        className="space-y-4 min-w-0"
+      >
+        <SectionTitle
+          title="Staff-wise completions"
+          description="Verified completions and correction actions handled at each stage desk."
+          actions={
+            <MonoTag variant="info">
+              <UserCheck size={12} strokeWidth={1.75} className="mr-1" aria-hidden="true" />
+              {staffCompletions.length} COUNTERS
+            </MonoTag>
+          }
+        />
+
+        <DataTable
+          caption="Staff-wise stage completions and corrections"
+          columns={staffColumns}
+          rows={staffCompletions}
+          rowKey="id"
+          minWidthClass="min-w-[540px]"
+        />
+      </section>
     </div>
   );
 }

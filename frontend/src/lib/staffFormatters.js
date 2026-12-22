@@ -65,3 +65,10 @@ export function getDepartmentShortLabel(name) {
   if (!name) return "—";
   return DEPARTMENT_SHORT_LABELS.get(name) || name;
 }
+
+export function maskMobileLast2(mobile) {
+  const digits = String(mobile || "").replace(/\D/g, "");
+  if (digits.length < 2) return "—";
+  const last2 = digits.slice(-2);
+  return `${"•".repeat(Math.max(6, digits.length - 2))}${last2}`;
+}

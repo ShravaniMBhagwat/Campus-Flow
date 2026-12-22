@@ -22,13 +22,11 @@ export const ADMIN_SECTIONS = [
         label: "Students",
         to: "/admin/students",
         icon: Users,
-        tag: "SOON",
       },
       {
         label: "Activity",
         to: "/admin/activity",
         icon: ClipboardList,
-        tag: "SOON",
       },
     ],
   },

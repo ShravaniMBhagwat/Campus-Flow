@@ -270,3 +270,77 @@ export function updateJourneyCategoryRequest({ trackingId, categoryId }) {
     },
   );
 }
+
+export function fetchAdminOverviewRequest({ signal } = {}) {
+  return apiFetch("/api/admin/overview", { signal });
+}
+
+export function fetchAdminStaffReportRequest({ signal } = {}) {
+  return apiFetch("/api/admin/staff-report", { signal });
+}
+
+export function fetchAdminDepartmentsRequest({ signal } = {}) {
+  return apiFetch("/api/admin/departments", { signal });
+}
+
+export function fetchAdminCategoriesRequest({ signal } = {}) {
+  return apiFetch("/api/admin/categories", { signal });
+}
+
+export function fetchAdminStudentsRequest({
+  search = "",
+  departmentId = "",
+  categoryId = "",
+  status = "",
+  stageOrder = "",
+  sort = "trackingId",
+  page = 1,
+  pageSize = 10,
+  signal,
+} = {}) {
+  const params = new URLSearchParams();
+  params.set("page", String(page));
+  params.set("pageSize", String(pageSize));
+  if (sort) params.set("sort", sort);
+  const trimmedSearch = String(search || "").trim();
+  if (trimmedSearch) params.set("search", trimmedSearch);
+  if (departmentId) params.set("departmentId", String(departmentId));
+  if (categoryId) params.set("categoryId", String(categoryId));
+  if (status) params.set("status", status);
+  if (stageOrder) params.set("stageOrder", String(stageOrder));
+  return apiFetch(`/api/admin/students?${params.toString()}`, { signal });
+}
+
+export function fetchAdminJourneyRequest(trackingId, { signal } = {}) {
+  return apiFetch(
+    `/api/admin/journeys/${encodeURIComponent(String(trackingId || "").trim().toUpperCase())}`,
+    { signal },
+  );
+}
+
+export function fetchAdminActivityRequest({
+  action = "",
+  staffId = "",
+  stageOrder = "",
+  from = "",
+  to = "",
+  correctionsOnly = false,
+  page = 1,
+  pageSize = 20,
+  signal,
+} = {}) {
+  const params = new URLSearchParams();
+  params.set("page", String(page));
+  params.set("pageSize", String(pageSize));
+  if (correctionsOnly) {
+    params.set("correctionsOnly", "true");
+  } else if (action) {
+    params.set("action", action);
+  }
+  if (staffId) params.set("staffId", String(staffId));
+  if (stageOrder) params.set("stageOrder", String(stageOrder));
+  // Plain YYYY-MM-DD strings only; never convert through Date.toISOString().
+  if (from) params.set("from", from);
+  if (to) params.set("to", to);
+  return apiFetch(`/api/admin/activity?${params.toString()}`, { signal });
+}

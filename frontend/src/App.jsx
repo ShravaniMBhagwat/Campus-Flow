@@ -1,16 +1,16 @@
 import {
-  ClipboardList,
   SlidersHorizontal,
   UserCheck,
-  Users,
 } from "lucide-react";
 import { Navigate, Route, Routes } from "react-router";
 import { ProtectedRoute } from "./components/auth/ProtectedRoute.jsx";
 import { AdminLayout } from "./components/layout/AdminLayout.jsx";
 import { StudentDashboardLayout } from "./components/layout/StudentDashboardLayout.jsx";
 import { StaffLayout } from "./components/layout/StaffLayout.jsx";
+import AdminActivityPage from "./pages/admin/AdminActivityPage.jsx";
 import AdminOverviewPage from "./pages/admin/AdminOverviewPage.jsx";
 import { AdminSectionPage } from "./pages/admin/AdminSectionPage.jsx";
+import AdminStudentsPage from "./pages/admin/AdminStudentsPage.jsx";
 import DesignSystemPage from "./pages/DesignSystemPage.jsx";
 import LoginPage from "./pages/LoginPage.jsx";
 import NotFoundPage from "./pages/NotFoundPage.jsx";
@@ -24,24 +24,6 @@ import StudentJourneyPage from "./pages/StudentJourneyPage.jsx";
 import StudentDashboardPage from "./pages/student/StudentDashboardPage.jsx";
 import StudentLoginPage from "./pages/student/StudentLoginPage.jsx";
 import StudentEntryPreviewPage from "./pages/preview/StudentEntryPreviewPage.jsx";
-
-const STUDENT_COLUMNS = [
-  { key: "capNumber", label: "CAP Number", sortable: true, mono: true },
-  { key: "name", label: "Student", sortable: true },
-  { key: "department", label: "Department", sortable: true },
-  { key: "category", label: "Category", sortable: true },
-  { key: "round", label: "Round", sortable: true, mono: true },
-  { key: "status", label: "Journey Status", sortable: true },
-];
-
-const ACTIVITY_COLUMNS = [
-  { key: "createdAt", label: "Time (IST)", sortable: true, mono: true },
-  { key: "trackingId", label: "Tracking ID", sortable: true, mono: true },
-  { key: "action", label: "Action", sortable: true },
-  { key: "stage", label: "Stage", sortable: true },
-  { key: "performedBy", label: "Performed by", sortable: true },
-  { key: "reason", label: "Reason" },
-];
 
 const STAFF_COLUMNS = [
   { key: "name", label: "Staff member", sortable: true },
@@ -88,32 +70,8 @@ export default function App() {
         }
       >
         <Route index element={<AdminOverviewPage />} />
-        <Route
-          path="students"
-          element={
-            <AdminSectionPage
-              title="Students"
-              description="Imported CAP roster and individual student admission journeys."
-              icon={Users}
-              columns={STUDENT_COLUMNS}
-              emptyTitle="Student roster management arrives in a later module"
-              emptyDescription="Here administrators will search imported CAP records, filter by department or category, and inspect individual student journeys."
-            />
-          }
-        />
-        <Route
-          path="activity"
-          element={
-            <AdminSectionPage
-              title="Activity"
-              description="Append-only audit trail of stage completions, resets, and category edits."
-              icon={ClipboardList}
-              columns={ACTIVITY_COLUMNS}
-              emptyTitle="Audit activity feed arrives in a later module"
-              emptyDescription="Every stage completion, reset reason, and category change will be recorded chronologically here so coordinators can trace any student record."
-            />
-          }
-        />
+        <Route path="students" element={<AdminStudentsPage />} />
+        <Route path="activity" element={<AdminActivityPage />} />
         <Route
           path="staff"
           element={

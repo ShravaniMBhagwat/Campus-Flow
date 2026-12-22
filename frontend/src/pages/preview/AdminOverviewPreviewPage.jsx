@@ -84,6 +84,9 @@ export default function AdminOverviewPreviewPage() {
         totalsRow={data.totalsRow}
         staffCompletions={data.staffCompletions}
         recentActivity={data.recentActivity}
+        headerDescription="Live throughput across all 10 admission counters, derived from the demo admission roster."
+        headerBadge={<MonoTag variant="info">DEMO TELEMETRY</MonoTag>}
+        registeredCaption="120 students per department (10 branches)"
         onResetDemo={() => {
           data.resetDemo();
           showToast({
