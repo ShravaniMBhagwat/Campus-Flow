@@ -1,6 +1,5 @@
 import {
   CheckCircle2,
-  ChevronDown,
   ChevronLeft,
   ChevronRight,
   ClipboardList,
@@ -13,6 +12,7 @@ import { DataTable } from "../ui/DataTable.jsx";
 import { ErrorState } from "../ui/ErrorState.jsx";
 import { MonoTag } from "../ui/MonoTag.jsx";
 import { PageHeader } from "../ui/PageHeader.jsx";
+import { Select } from "../ui/Select.jsx";
 
 function actionBadge(action) {
   if (action === "STAGE_RESET") {
@@ -174,96 +174,49 @@ export function AdminActivityView({
         className="rounded-panel border border-border bg-surface p-4 shadow-card space-y-3"
       >
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-5">
-          <div className="space-y-1 min-w-0">
-            <label
-              htmlFor="activity-filter-action"
-              className="block text-xs font-medium text-ink"
-            >
-              Action
-            </label>
-            <div className="relative">
-              <select
-                id="activity-filter-action"
-                value={correctionsOnly ? "STAGE_RESET" : action}
-                disabled={correctionsOnly}
-                onChange={(e) => onActionChange(e.target.value)}
-                className="block h-[44px] w-full appearance-none truncate rounded-control border border-border-strong bg-surface pl-3 pr-9 text-sm text-ink focus:border-brand disabled:bg-surface-subtle disabled:opacity-65"
-              >
-                <option value="">All actions</option>
-                <option value="STAGE_COMPLETED">Stage completed</option>
-                <option value="STAGE_RESET">Stage reset</option>
-                <option value="CATEGORY_CHANGED">Category changed</option>
-              </select>
-              <ChevronDown
-                size={15}
-                strokeWidth={1.75}
-                aria-hidden="true"
-                className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-muted"
-              />
-            </div>
-          </div>
+          <Select
+            id="activity-filter-action"
+            label="Action"
+            value={correctionsOnly ? "STAGE_RESET" : action}
+            disabled={correctionsOnly}
+            onChange={(e) => onActionChange(e.target.value)}
+            options={[
+              { value: "", label: "All actions" },
+              { value: "STAGE_COMPLETED", label: "Stage completed" },
+              { value: "STAGE_RESET", label: "Stage reset" },
+              { value: "CATEGORY_CHANGED", label: "Category changed" },
+            ]}
+          />
 
-          <div className="space-y-1 min-w-0">
-            <label
-              htmlFor="activity-filter-staff"
-              className="block text-xs font-medium text-ink"
-            >
-              Staff member
-            </label>
-            <div className="relative">
-              <select
-                id="activity-filter-staff"
-                value={staffId}
-                onChange={(e) => onStaffIdChange(e.target.value)}
-                className="block h-[44px] w-full appearance-none truncate rounded-control border border-border-strong bg-surface pl-3 pr-9 text-sm text-ink focus:border-brand"
-              >
-                <option value="">All staff</option>
-                {staffOptions.map((st) => (
-                  <option key={st.id} value={String(st.id)}>
-                    {st.name}
-                  </option>
-                ))}
-              </select>
-              <ChevronDown
-                size={15}
-                strokeWidth={1.75}
-                aria-hidden="true"
-                className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-muted"
-              />
-            </div>
-          </div>
+          <Select
+            id="activity-filter-staff"
+            label="Staff member"
+            value={staffId}
+            onChange={(e) => onStaffIdChange(e.target.value)}
+            options={[
+              { value: "", label: "All staff" },
+              ...staffOptions.map((st) => ({
+                value: String(st.id),
+                label: st.name,
+              })),
+            ]}
+          />
 
-          <div className="space-y-1 min-w-0">
-            <label
-              htmlFor="activity-filter-stage"
-              className="block text-xs font-medium text-ink"
-            >
-              Stage
-            </label>
-            <div className="relative">
-              <select
-                id="activity-filter-stage"
-                value={stageOrder}
-                onChange={(e) => onStageOrderChange(e.target.value)}
-                className="block h-[44px] w-full appearance-none truncate rounded-control border border-border-strong bg-surface pl-3 pr-9 text-sm text-ink focus:border-brand"
-              >
-                <option value="">All stages</option>
-                {ADMISSION_STAGES.map((st) => (
-                  <option key={st.id} value={String(st.id)}>
-                    Step {st.id}: {st.name}
-                  </option>
-                ))}
-              </select>
-              <ChevronDown
-                size={15}
-                strokeWidth={1.75}
-                aria-hidden="true"
-                className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-muted"
-              />
-            </div>
-          </div>
+          <Select
+            id="activity-filter-stage"
+            label="Stage"
+            value={stageOrder}
+            onChange={(e) => onStageOrderChange(e.target.value)}
+            options={[
+              { value: "", label: "All stages" },
+              ...ADMISSION_STAGES.map((st) => ({
+                value: String(st.id),
+                label: `Step ${st.id}: ${st.name}`,
+              })),
+            ]}
+          />
 
-          <div className="space-y-1 min-w-0">
+          <div className="space-y-1.5 min-w-0">
             <label
               htmlFor="activity-filter-from"
               className="block text-xs font-medium text-ink"
@@ -279,7 +232,7 @@ export function AdminActivityView({
             />
           </div>
 
-          <div className="space-y-1 min-w-0">
+          <div className="space-y-1.5 min-w-0">
             <label
               htmlFor="activity-filter-to"
               className="block text-xs font-medium text-ink"

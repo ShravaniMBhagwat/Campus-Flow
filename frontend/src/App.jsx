@@ -1,7 +1,3 @@
-import {
-  SlidersHorizontal,
-  UserCheck,
-} from "lucide-react";
 import { Navigate, Route, Routes } from "react-router";
 import { ProtectedRoute } from "./components/auth/ProtectedRoute.jsx";
 import { AdminLayout } from "./components/layout/AdminLayout.jsx";
@@ -9,7 +5,8 @@ import { StudentDashboardLayout } from "./components/layout/StudentDashboardLayo
 import { StaffLayout } from "./components/layout/StaffLayout.jsx";
 import AdminActivityPage from "./pages/admin/AdminActivityPage.jsx";
 import AdminOverviewPage from "./pages/admin/AdminOverviewPage.jsx";
-import { AdminSectionPage } from "./pages/admin/AdminSectionPage.jsx";
+import AdminSettingsPage from "./pages/admin/AdminSettingsPage.jsx";
+import AdminStaffPage from "./pages/admin/AdminStaffPage.jsx";
 import AdminStudentsPage from "./pages/admin/AdminStudentsPage.jsx";
 import DesignSystemPage from "./pages/DesignSystemPage.jsx";
 import LoginPage from "./pages/LoginPage.jsx";
@@ -24,14 +21,6 @@ import StudentJourneyPage from "./pages/StudentJourneyPage.jsx";
 import StudentDashboardPage from "./pages/student/StudentDashboardPage.jsx";
 import StudentLoginPage from "./pages/student/StudentLoginPage.jsx";
 import StudentEntryPreviewPage from "./pages/preview/StudentEntryPreviewPage.jsx";
-
-const STAFF_COLUMNS = [
-  { key: "name", label: "Staff member", sortable: true },
-  { key: "email", label: "Email", sortable: true, mono: true },
-  { key: "stages", label: "Assigned stages" },
-  { key: "department", label: "Default department", sortable: true },
-  { key: "status", label: "Status", sortable: true },
-];
 
 export default function App() {
   return (
@@ -72,32 +61,8 @@ export default function App() {
         <Route index element={<AdminOverviewPage />} />
         <Route path="students" element={<AdminStudentsPage />} />
         <Route path="activity" element={<AdminActivityPage />} />
-        <Route
-          path="staff"
-          element={
-            <AdminSectionPage
-              title="Staff"
-              description="Counter staff accounts, active status, and assigned stage permissions."
-              icon={UserCheck}
-              columns={STAFF_COLUMNS}
-              emptyTitle="Staff assignment management arrives in a later module"
-              emptyDescription="Administrators will create counter staff logins, map them to stages 1–10, and deactivate accounts cleanly without losing audit history."
-            />
-          }
-        />
-        <Route
-          path="settings"
-          element={
-            <AdminSectionPage
-              title="Settings"
-              description="Department coordinator phone numbers and campus location instructions."
-              icon={SlidersHorizontal}
-              variant="settings"
-              emptyTitle="Campus configuration arrives in a later module"
-              emptyDescription="Coordinators will edit department phone numbers, stage room locations, and student instructions shown along the 10-stage route."
-            />
-          }
-        />
+        <Route path="staff" element={<AdminStaffPage />} />
+        <Route path="settings" element={<AdminSettingsPage />} />
       </Route>
 
       {import.meta.env.DEV && (

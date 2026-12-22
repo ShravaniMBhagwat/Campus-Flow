@@ -344,3 +344,130 @@ export function fetchAdminActivityRequest({
   if (to) params.set("to", to);
   return apiFetch(`/api/admin/activity?${params.toString()}`, { signal });
 }
+
+export function fetchAdminStaffListRequest({ signal } = {}) {
+  return apiFetch("/api/admin/staff", { signal });
+}
+
+export function createAdminStaffRequest(payload) {
+  return apiFetch("/api/admin/staff", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+export function updateAdminStaffRequest(userId, payload) {
+  return apiFetch(`/api/admin/staff/${encodeURIComponent(userId)}`, {
+    method: "PATCH",
+    body: JSON.stringify(payload),
+  });
+}
+
+export function resetAdminStaffPasswordRequest(userId, password) {
+  return apiFetch(
+    `/api/admin/staff/${encodeURIComponent(userId)}/reset-password`,
+    {
+      method: "POST",
+      body: JSON.stringify({ password }),
+    },
+  );
+}
+
+export function updateAdminStaffStatusRequest(userId, isActive) {
+  return apiFetch(`/api/admin/staff/${encodeURIComponent(userId)}/status`, {
+    method: "PATCH",
+    body: JSON.stringify({ isActive }),
+  });
+}
+
+export function fetchAdminManageStagesRequest({ signal } = {}) {
+  return apiFetch("/api/admin/stages", { signal });
+}
+
+export function updateAdminStageRequest(stageId, payload) {
+  return apiFetch(`/api/admin/stages/${encodeURIComponent(stageId)}`, {
+    method: "PATCH",
+    body: JSON.stringify(payload),
+  });
+}
+
+export function fetchAdminLocationsRequest({ signal } = {}) {
+  return apiFetch("/api/admin/locations", { signal });
+}
+
+export function updateAdminStageLocationRequest(payload) {
+  return apiFetch("/api/admin/stage-locations", {
+    method: "PUT",
+    body: JSON.stringify(payload),
+  });
+}
+
+export function updateDepartmentPhoneRequest(departmentId, coordinatorPhone) {
+  return apiFetch(
+    `/api/admin/departments/${encodeURIComponent(departmentId)}/coordinator-phone`,
+    {
+      method: "PATCH",
+      body: JSON.stringify({ coordinatorPhone }),
+    },
+  );
+}
+
+export function updateGlobalPhoneRequest(value) {
+  return apiFetch("/api/admin/settings/coordinator-phone", {
+    method: "PATCH",
+    body: JSON.stringify({ value }),
+  });
+}
+
+export function fetchAdminManageCategoriesRequest({ signal } = {}) {
+  return apiFetch("/api/admin/manage/categories", { signal });
+}
+
+export function createAdminCategoryRequest(name) {
+  return apiFetch("/api/admin/categories", {
+    method: "POST",
+    body: JSON.stringify({ name }),
+  });
+}
+
+export function updateAdminCategoryRequest(categoryId, payload) {
+  return apiFetch(`/api/admin/categories/${encodeURIComponent(categoryId)}`, {
+    method: "PATCH",
+    body: JSON.stringify(payload),
+  });
+}
+
+export function fetchAdminDocumentsRequest({ signal } = {}) {
+  return apiFetch("/api/admin/documents", { signal });
+}
+
+export function createAdminDocumentRequest(payload) {
+  return apiFetch("/api/admin/documents", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+export function updateAdminDocumentRequest(documentId, payload) {
+  return apiFetch(`/api/admin/documents/${encodeURIComponent(documentId)}`, {
+    method: "PATCH",
+    body: JSON.stringify(payload),
+  });
+}
+
+export function updateAdminCategoryDocumentsRequest(categoryId, items) {
+  return apiFetch(
+    `/api/admin/categories/${encodeURIComponent(categoryId)}/documents`,
+    {
+      method: "PUT",
+      body: JSON.stringify({ items }),
+    },
+  );
+}
+
+export function fetchAdminAuditLogsRequest({ page = 1, pageSize = 20, signal } = {}) {
+  const params = new URLSearchParams();
+  params.set("page", String(page));
+  params.set("pageSize", String(pageSize));
+  return apiFetch(`/api/admin/audit-logs?${params.toString()}`, { signal });
+}

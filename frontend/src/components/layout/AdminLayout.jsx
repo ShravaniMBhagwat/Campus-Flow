@@ -37,13 +37,11 @@ export const ADMIN_SECTIONS = [
         label: "Staff",
         to: "/admin/staff",
         icon: UserCheck,
-        tag: "SOON",
       },
       {
         label: "Settings",
         to: "/admin/settings",
         icon: SlidersHorizontal,
-        tag: "SOON",
       },
     ],
   },
