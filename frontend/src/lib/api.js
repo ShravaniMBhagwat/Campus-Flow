@@ -104,8 +104,11 @@ export async function apiFetch(path, options = {}) {
         ? getStoredToken()
         : null;
 
+  const isFormData =
+    typeof FormData !== "undefined" && fetchOptions.body instanceof FormData;
+
   const headers = {
-    "Content-Type": "application/json",
+    ...(isFormData ? {} : { "Content-Type": "application/json" }),
     ...customHeaders,
   };
 
@@ -470,4 +473,22 @@ export function fetchAdminAuditLogsRequest({ page = 1, pageSize = 20, signal } =
   params.set("page", String(page));
   params.set("pageSize", String(pageSize));
   return apiFetch(`/api/admin/audit-logs?${params.toString()}`, { signal });
+}
+
+export function previewStudentImportRequest(file) {
+  const formData = new FormData();
+  formData.append("file", file);
+  return apiFetch("/api/admin/students/import/preview", {
+    method: "POST",
+    body: formData,
+  });
+}
+
+export function confirmStudentImportRequest(file) {
+  const formData = new FormData();
+  formData.append("file", file);
+  return apiFetch("/api/admin/students/import", {
+    method: "POST",
+    body: formData,
+  });
 }

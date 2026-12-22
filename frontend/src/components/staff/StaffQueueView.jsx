@@ -11,6 +11,7 @@ import { FilterBar } from "../ui/FilterBar.jsx";
 import { FloorBadge } from "../ui/FloorBadge.jsx";
 import { MonoTag } from "../ui/MonoTag.jsx";
 import { PageHeader } from "../ui/PageHeader.jsx";
+import { Select } from "../ui/Select.jsx";
 import { StatusBadge } from "../ui/StatusBadge.jsx";
 import {
   ConfirmCompleteDialog,
@@ -218,18 +219,17 @@ export function StaffQueueView({
         actions={
           <div className="flex flex-wrap items-center gap-2">
             {stages.length > 1 && onStageChange && (
-              <select
+              <Select
+                id="staff-stage-select"
                 aria-label="Select assigned stage"
                 value={selectedStageId ?? ""}
                 onChange={(e) => onStageChange(Number(e.target.value))}
-                className="min-h-[44px] rounded-control border border-border-strong bg-surface px-3 text-sm font-medium text-ink focus:border-brand"
-              >
-                {stages.map((st) => (
-                  <option key={st.id} value={st.id}>
-                    Step {st.order}: {st.name}
-                  </option>
-                ))}
-              </select>
+                options={stages.map((st) => ({
+                  value: String(st.id),
+                  label: `Step ${st.order}: ${st.name}`,
+                }))}
+                className="max-w-full font-medium"
+              />
             )}
             {reconnecting && (
               <MonoTag variant="warn" aria-live="polite">

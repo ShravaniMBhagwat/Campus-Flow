@@ -13,6 +13,7 @@ import { Button } from "../ui/Button.jsx";
 import { ErrorState } from "../ui/ErrorState.jsx";
 import { MonoTag } from "../ui/MonoTag.jsx";
 import { RouteLine } from "../ui/RouteLine.jsx";
+import { Select } from "../ui/Select.jsx";
 import { Skeleton } from "../ui/Skeleton.jsx";
 import { StatusBadge } from "../ui/StatusBadge.jsx";
 import { TrackingId } from "../ui/TrackingId.jsx";
@@ -342,19 +343,17 @@ export function StudentDetailPanel({
                 </div>
 
                 <div className="flex flex-wrap items-center gap-2">
-                  <select
+                  <Select
                     id="detail-category-select"
                     value={draftCategoryValue}
                     disabled={submitting}
                     onChange={(e) => setDraftCategoryValue(e.target.value)}
-                    className="min-h-[44px] min-w-0 flex-1 rounded-control border border-border-strong bg-surface px-3 text-sm text-ink focus:border-brand disabled:opacity-60"
-                  >
-                    {normalizedCategories.map((cat) => (
-                      <option key={cat.value} value={cat.value}>
-                        {cat.label}
-                      </option>
-                    ))}
-                  </select>
+                    options={normalizedCategories.map((cat) => ({
+                      value: cat.value,
+                      label: cat.label,
+                    }))}
+                    className="min-w-0 flex-1"
+                  />
                   <Button
                     type="button"
                     variant="secondary"

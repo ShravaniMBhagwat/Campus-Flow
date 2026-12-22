@@ -5,6 +5,7 @@ import { StaffQueueView } from "../../components/staff/StaffQueueView.jsx";
 import { Button } from "../../components/ui/Button.jsx";
 import { MonoTag } from "../../components/ui/MonoTag.jsx";
 import { SegmentedControl } from "../../components/ui/SegmentedControl.jsx";
+import { Select } from "../../components/ui/Select.jsx";
 import { useToast } from "../../components/ui/Toast.jsx";
 import { useDemoStaffQueue } from "../../demo/useDemoStaffQueue.js";
 import { useDocumentTitle } from "../../hooks/useDocumentTitle.js";
@@ -102,26 +103,16 @@ export default function StaffQueuePreviewPage() {
       {controlsOpen && (
         <div className="flex flex-col gap-3 border-t border-border pt-3 lg:flex-row lg:items-end lg:justify-between">
           <div className="flex flex-wrap items-end gap-3">
-            <div className="space-y-1">
-              <label
-                htmlFor="preview-staff-stage"
-                className="block text-xs font-medium text-ink"
-              >
-                Staff member&apos;s stage (1–10)
-              </label>
-              <select
-                id="preview-staff-stage"
-                value={queue.selectedStageId}
-                onChange={(e) => queue.setSelectedStageId(Number(e.target.value))}
-                className="min-h-[44px] rounded-control border border-border-strong bg-surface px-3 text-sm text-ink focus:border-brand"
-              >
-                {queue.stages.map((st) => (
-                  <option key={st.id} value={st.id}>
-                    Step {st.id}: {st.fullName || st.name}
-                  </option>
-                ))}
-              </select>
-            </div>
+            <Select
+              id="preview-staff-stage"
+              label="Staff member's stage (1–10)"
+              value={queue.selectedStageId}
+              onChange={(e) => queue.setSelectedStageId(Number(e.target.value))}
+              options={queue.stages.map((st) => ({
+                value: String(st.id),
+                label: `Step ${st.id}: ${st.fullName || st.name}`,
+              }))}
+            />
 
             <div className="space-y-1">
               <p className="text-xs font-medium text-ink">View state</p>

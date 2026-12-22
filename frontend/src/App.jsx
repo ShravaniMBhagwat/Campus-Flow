@@ -4,6 +4,7 @@ import { AdminLayout } from "./components/layout/AdminLayout.jsx";
 import { StudentDashboardLayout } from "./components/layout/StudentDashboardLayout.jsx";
 import { StaffLayout } from "./components/layout/StaffLayout.jsx";
 import AdminActivityPage from "./pages/admin/AdminActivityPage.jsx";
+import AdminImportPage from "./pages/admin/AdminImportPage.jsx";
 import AdminOverviewPage from "./pages/admin/AdminOverviewPage.jsx";
 import AdminSettingsPage from "./pages/admin/AdminSettingsPage.jsx";
 import AdminStaffPage from "./pages/admin/AdminStaffPage.jsx";
@@ -62,6 +63,7 @@ export default function App() {
         <Route path="students" element={<AdminStudentsPage />} />
         <Route path="activity" element={<AdminActivityPage />} />
         <Route path="staff" element={<AdminStaffPage />} />
+        <Route path="import" element={<AdminImportPage />} />
         <Route path="settings" element={<AdminSettingsPage />} />
       </Route>
 

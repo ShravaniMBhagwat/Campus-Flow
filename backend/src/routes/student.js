@@ -4,6 +4,7 @@ import { rateLimit } from "express-rate-limit";
 import { z } from "zod";
 import { env } from "../config/env.js";
 import { signStudentToken } from "../lib/jwt.js";
+import { isValidCapNumber, normalizeCapNumber } from "../lib/capNumber.js";
 import { getChecklistsForCategory, isCategoryConfirmed } from "../lib/checklists.js";
 import { prisma } from "../lib/prisma.js";
 import { authenticateStudent } from "../middleware/authenticateStudent.js";
@@ -26,8 +27,8 @@ const DUMMY_LAST4 = "0000";
 const enterSchema = z.object({
   capNumber: z
     .string()
-    .transform((val) => val.trim().toUpperCase().replace(/\s+/g, ""))
-    .refine((val) => /^[A-Z0-9]{6,20}$/.test(val), {
+    .transform((val) => normalizeCapNumber(val))
+    .refine((val) => isValidCapNumber(val), {
       message: "CAP number must be 6 to 20 letters or digits",
     }),
   mobileLast4: z

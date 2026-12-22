@@ -2,6 +2,7 @@ import {
   ClipboardList,
   LayoutDashboard,
   SlidersHorizontal,
+  Upload,
   UserCheck,
   Users,
 } from "lucide-react";
@@ -39,6 +40,11 @@ export const ADMIN_SECTIONS = [
         icon: UserCheck,
       },
       {
+        label: "Import Students",
+        to: "/admin/import",
+        icon: Upload,
+      },
+      {
         label: "Settings",
         to: "/admin/settings",
         icon: SlidersHorizontal,
@@ -52,6 +58,7 @@ const ROUTE_BREADCRUMBS = {
   "/admin/students": { parent: "Monitoring", current: "Students" },
   "/admin/activity": { parent: "Monitoring", current: "Activity" },
   "/admin/staff": { parent: "Management", current: "Staff" },
+  "/admin/import": { parent: "Management", current: "Import Students" },
   "/admin/settings": { parent: "Management", current: "Settings" },
 };
 

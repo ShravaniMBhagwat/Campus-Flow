@@ -1,4 +1,26 @@
 import { ChevronDown } from "lucide-react";
+import { Children, isValidElement } from "react";
+
+function resolveSelectedLabel({ options, children, value, defaultValue }) {
+  const activeVal = value !== undefined ? String(value) : defaultValue !== undefined ? String(defaultValue) : null;
+
+  if (options.length > 0) {
+    if (activeVal !== null) {
+      const match = options.find((opt) => String(opt.value) === activeVal);
+      if (match) return match.label;
+    }
+    return options[0]?.label ?? "";
+  }
+
+  const childOptions = Children.toArray(children).filter(
+    (child) => isValidElement(child) && child.type === "option",
+  );
+  if (activeVal !== null) {
+    const match = childOptions.find((opt) => String(opt.props.value) === activeVal);
+    if (match) return match.props.children;
+  }
+  return childOptions[0]?.props?.children ?? "";
+}
 
 export function Select({
   id,
@@ -9,6 +31,8 @@ export function Select({
   children,
   className = "",
   disabled = false,
+  value,
+  defaultValue,
   ...rest
 }) {
   const describedBy = error
@@ -17,6 +41,13 @@ export function Select({
       ? `${id}-hint`
       : undefined;
 
+  const selectedLabel = resolveSelectedLabel({
+    options,
+    children,
+    value,
+    defaultValue,
+  });
+
   return (
     <div className={`space-y-1.5 min-w-0 ${className}`}>
       {label && (
@@ -24,22 +55,17 @@ export function Select({
           {label}
         </label>
       )}
-      <div className="relative flex items-center min-w-0 max-w-full">
+      <div className="relative min-w-0 max-w-full">
+        {/* Keep native <select> interactive for keyboard, screen readers, and popup menus
+            while hiding Chromium's native triangle with opacity-0 over the styled face. */}
         <select
           id={id}
           disabled={disabled}
+          value={value}
+          defaultValue={defaultValue}
           aria-invalid={error ? "true" : undefined}
           aria-describedby={describedBy}
-          style={{
-            WebkitAppearance: "none",
-            appearance: "none",
-            backgroundImage: "none",
-          }}
-          className={`h-[44px] w-full max-w-full appearance-none overflow-hidden text-ellipsis whitespace-nowrap rounded-control border bg-surface pl-3 pr-9 text-sm text-ink transition-colors duration-150 focus:border-brand disabled:cursor-not-allowed disabled:bg-surface-subtle disabled:opacity-65 [&::-ms-expand]:hidden ${
-            error
-              ? "border-bar-danger focus:outline-bar-danger"
-              : "border-border-strong"
-          }`}
+          className="cf-select peer absolute inset-0 z-10 h-full w-full cursor-pointer appearance-none opacity-0 disabled:cursor-not-allowed"
           {...rest}
         >
           {options.length > 0
@@ -50,12 +76,24 @@ export function Select({
               ))
             : children}
         </select>
-        <ChevronDown
-          size={16}
-          strokeWidth={1.75}
+
+        <div
           aria-hidden="true"
-          className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-muted"
-        />
+          className={`flex h-[44px] w-full min-w-0 items-center justify-between gap-2 rounded-control border bg-surface px-3 text-sm text-ink transition-colors duration-150 peer-focus-visible:border-brand peer-focus-visible:outline-2 peer-focus-visible:outline-brand peer-focus-visible:outline-offset-2 peer-disabled:bg-surface-subtle peer-disabled:opacity-65 ${
+            error
+              ? "border-bar-danger peer-focus-visible:outline-bar-danger"
+              : "border-border-strong"
+          }`}
+        >
+          <span className="min-w-0 flex-1 truncate whitespace-nowrap">
+            {selectedLabel}
+          </span>
+          <ChevronDown
+            size={16}
+            strokeWidth={1.75}
+            className="shrink-0 text-muted"
+          />
+        </div>
       </div>
       {hint && !error && (
         <p id={`${id}-hint`} className="text-xs text-muted">

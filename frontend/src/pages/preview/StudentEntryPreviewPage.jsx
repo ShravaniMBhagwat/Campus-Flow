@@ -5,6 +5,7 @@ import { SkipLink } from "../../components/layout/SkipLink.jsx";
 import { Alert } from "../../components/ui/Alert.jsx";
 import { Button } from "../../components/ui/Button.jsx";
 import { MonoTag } from "../../components/ui/MonoTag.jsx";
+import { Select } from "../../components/ui/Select.jsx";
 import { TextField } from "../../components/ui/TextField.jsx";
 import {
   lookupStudentEntry,
@@ -376,22 +377,17 @@ export default function StudentEntryPreviewPage() {
 
             {controlsOpen && (
               <div className="space-y-3 border-t border-border pt-3">
-                <label
-                  htmlFor="student-entry-outcome"
-                  className="block text-xs font-medium text-ink"
-                >
-                  Force outcome
-                </label>
-                <select
+                <Select
                   id="student-entry-outcome"
+                  label="Force outcome"
                   value={forcedOutcome}
                   onChange={(event) => setForcedOutcome(event.target.value)}
-                  className="min-h-[44px] w-full rounded-control border border-border-strong bg-surface px-3 text-sm text-ink"
-                >
-                  <option value="normal">Normal</option>
-                  <option value="network">Network error</option>
-                  <option value="locked">Locked</option>
-                </select>
+                  options={[
+                    { value: "normal", label: "Normal" },
+                    { value: "network", label: "Network error" },
+                    { value: "locked", label: "Locked" },
+                  ]}
+                />
 
                 <div className="space-y-2">
                   <p className="text-xs font-medium text-ink">Dummy test entries</p>
