@@ -1,6 +1,7 @@
 import {
   ArrowLeft,
   CheckCircle2,
+  FileText,
   Mail,
   Phone,
   RotateCcw,
@@ -9,8 +10,10 @@ import {
 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { Button } from "../ui/Button.jsx";
+import { ErrorState } from "../ui/ErrorState.jsx";
 import { MonoTag } from "../ui/MonoTag.jsx";
 import { RouteLine } from "../ui/RouteLine.jsx";
+import { Skeleton } from "../ui/Skeleton.jsx";
 import { StatusBadge } from "../ui/StatusBadge.jsx";
 import { TrackingId } from "../ui/TrackingId.jsx";
 
@@ -46,19 +49,41 @@ function historyTagText(entry) {
 }
 
 export function StudentDetailPanel({
+  panelOpen = false,
   student,
   journey,
   history = [],
+  documents = null,
   activeStage,
   activeTab,
   categories = [],
   canChangeCategory = false,
+  loading = false,
+  error = "",
+  submitting = false,
+  onRetry,
   onClose,
   onCategorySave,
   onRequestComplete,
   onRequestCorrect,
 }) {
-  const [draftCategory, setDraftCategory] = useState(student?.category || "");
+  const normalizedCategories = categories.map((cat) =>
+    typeof cat === "string"
+      ? { value: cat, label: cat }
+      : { value: String(cat.id), label: cat.name },
+  );
+
+  const currentCategoryOptionValue = (() => {
+    if (!student?.category) return normalizedCategories[0]?.value || "";
+    const match = normalizedCategories.find(
+      (c) => c.label === student.category || c.value === String(student.category),
+    );
+    return match ? match.value : normalizedCategories[0]?.value || "";
+  })();
+
+  const [draftCategoryValue, setDraftCategoryValue] = useState(
+    currentCategoryOptionValue,
+  );
   const [isMobileViewport, setIsMobileViewport] = useState(() =>
     typeof window !== "undefined" ? window.innerWidth < 1024 : false,
   );
@@ -66,8 +91,10 @@ export function StudentDetailPanel({
   const panelRef = useRef(null);
 
   useEffect(() => {
-    setDraftCategory(student?.category || "");
-  }, [student?.id, student?.category]);
+    setDraftCategoryValue(currentCategoryOptionValue);
+  }, [student?.id, student?.category, currentCategoryOptionValue]);
+
+  const isOpen = panelOpen || Boolean(student);
 
   useEffect(() => {
     if (typeof window === "undefined") return undefined;
@@ -79,7 +106,7 @@ export function StudentDetailPanel({
   }, []);
 
   useEffect(() => {
-    if (!student) return undefined;
+    if (!isOpen) return undefined;
 
     if (isMobileViewport) {
       mobileCloseRef.current?.focus();
@@ -119,27 +146,51 @@ export function StudentDetailPanel({
 
     document.addEventListener("keydown", handleKeyDown);
     return () => document.removeEventListener("keydown", handleKeyDown);
-  }, [student, isMobileViewport, onClose]);
+  }, [isOpen, isMobileViewport, onClose]);
 
-  if (!student || !journey) return null;
+  if (!isOpen) return null;
+
+  const stageOrder = activeStage?.order ?? activeStage?.id;
 
   const canCompleteCurrentStage =
+    Boolean(student && activeStage) &&
     activeTab === "waiting" &&
     student.status === "IN_PROGRESS" &&
-    student.currentStage === activeStage.id;
+    student.currentStage === stageOrder;
 
   const canCorrectThisStage =
+    Boolean(student && activeStage) &&
     activeTab === "completed" &&
     (student.status === "COMPLETED" ||
-      student.completedStagesCount >= activeStage.id);
+      student.completedStagesCount >= stageOrder);
 
-  const miniStops = journey.stages.map((st) => ({
+  const checklistConfig =
+    stageOrder === 3
+      ? {
+          title: "Admission document checklist",
+          items: documents?.admission || [],
+        }
+      : stageOrder === 4
+        ? {
+            title: "Scholarship eligibility checklist",
+            items: documents?.scholarship || [],
+          }
+        : null;
+
+  const miniStops = (journey?.stages || []).map((st) => ({
     id: st.id,
     code: st.code,
     label: st.name,
     status: st.status,
     sublabel: st.sublabel,
   }));
+
+  const selectedCategoryOption = normalizedCategories.find(
+    (c) => c.value === draftCategoryValue,
+  );
+  const isSameCategory =
+    Boolean(selectedCategoryOption) &&
+    selectedCategoryOption.label === student?.category;
 
   const content = (
     <div
@@ -160,28 +211,41 @@ export function StudentDetailPanel({
               <span>Back to queue</span>
             </button>
           )}
-          <div className="flex flex-wrap items-center gap-2">
+          {loading && !student ? (
+            <div className="space-y-2 py-1">
+              <Skeleton className="h-5 w-44" />
+              <Skeleton className="h-4 w-32" />
+            </div>
+          ) : student ? (
+            <>
+              <div className="flex flex-wrap items-center gap-2">
+                <h2 className="text-lg font-semibold text-ink leading-snug">
+                  {student.name}
+                </h2>
+                <StatusBadge
+                  variant={
+                    student.status === "COMPLETED"
+                      ? "done"
+                      : student.currentStage === stageOrder
+                        ? "current"
+                        : "done"
+                  }
+                  label={
+                    student.status === "COMPLETED"
+                      ? "Completed"
+                      : `Step ${student.currentStage}`
+                  }
+                />
+              </div>
+              <p className="text-sm text-muted">
+                {student.course}, {student.departmentName}
+              </p>
+            </>
+          ) : (
             <h2 className="text-lg font-semibold text-ink leading-snug">
-              {student.name}
+              Student details
             </h2>
-            <StatusBadge
-              variant={
-                student.status === "COMPLETED"
-                  ? "done"
-                  : student.currentStage === activeStage.id
-                    ? "current"
-                    : "done"
-              }
-              label={
-                student.status === "COMPLETED"
-                  ? "Completed"
-                  : `Step ${student.currentStage}`
-              }
-            />
-          </div>
-          <p className="text-sm text-muted">
-            {student.course}, {student.departmentName}
-          </p>
+          )}
         </div>
 
         {!isMobileViewport && (
@@ -198,200 +262,271 @@ export function StudentDetailPanel({
 
       {/* Scrollable detail body */}
       <div className="flex-1 overflow-y-auto p-5 space-y-5">
-        {/* Identity & contact details (contact shown ONLY inside this panel) */}
-        <section aria-label="Student record details" className="space-y-3">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <TrackingId value={student.trackingId} />
-            <span className="font-mono text-xs tabular-nums text-muted">
-              CAP: <strong className="text-ink">{student.capNumber}</strong>
-            </span>
+        {loading && !student ? (
+          <div className="space-y-4">
+            <Skeleton className="h-24 w-full" />
+            <Skeleton className="h-16 w-full" />
+            <Skeleton className="h-48 w-full" />
           </div>
+        ) : error && !student ? (
+          <ErrorState
+            title="Could not load student details"
+            message={error}
+            retryLabel="Try again"
+            onRetry={onRetry}
+          />
+        ) : student && journey ? (
+          <>
+            {/* Identity & contact details (contact shown ONLY inside this panel) */}
+            <section aria-label="Student record details" className="space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <TrackingId value={student.trackingId} />
+                <span className="font-mono text-xs tabular-nums text-muted">
+                  CAP: <strong className="text-ink">{student.capNumber}</strong>
+                </span>
+              </div>
 
-          <dl className="grid grid-cols-1 gap-2 rounded-control border border-border bg-surface-subtle p-3.5 text-xs sm:grid-cols-2">
-            <div>
-              <dt className="font-mono text-[11px] uppercase tracking-wider text-muted">
-                Admission round
-              </dt>
-              <dd className="mt-0.5 font-medium text-ink">
-                {student.admissionRound}
-              </dd>
-            </div>
-            <div>
-              <dt className="font-mono text-[11px] uppercase tracking-wider text-muted">
-                Category
-              </dt>
-              <dd className="mt-0.5 font-medium text-ink">
-                {student.category}
-              </dd>
-            </div>
-            <div>
-              <dt className="font-mono text-[11px] uppercase tracking-wider text-muted">
-                Mobile (detail only)
-              </dt>
-              <dd className="mt-0.5 flex items-center gap-1.5 font-mono text-ink">
-                <Phone size={12} strokeWidth={1.75} aria-hidden="true" />
-                <span>{student.mobile}</span>
-              </dd>
-            </div>
-            <div className="min-w-0">
-              <dt className="font-mono text-[11px] uppercase tracking-wider text-muted">
-                Email (detail only)
-              </dt>
-              <dd className="mt-0.5 flex items-center gap-1.5 font-mono text-ink break-all">
-                <Mail size={12} strokeWidth={1.75} className="shrink-0" aria-hidden="true" />
-                <span>{student.email}</span>
-              </dd>
-            </div>
-          </dl>
-        </section>
+              <dl className="grid grid-cols-1 gap-2 rounded-control border border-border bg-surface-subtle p-3.5 text-xs sm:grid-cols-2">
+                <div>
+                  <dt className="font-mono text-[11px] uppercase tracking-wider text-muted">
+                    Admission round
+                  </dt>
+                  <dd className="mt-0.5 font-medium text-ink">
+                    {student.admissionRound}
+                  </dd>
+                </div>
+                <div>
+                  <dt className="font-mono text-[11px] uppercase tracking-wider text-muted">
+                    Category
+                  </dt>
+                  <dd className="mt-0.5 font-medium text-ink">
+                    {student.category || "Not assigned"}
+                  </dd>
+                </div>
+                <div>
+                  <dt className="font-mono text-[11px] uppercase tracking-wider text-muted">
+                    Mobile (detail only)
+                  </dt>
+                  <dd className="mt-0.5 flex items-center gap-1.5 font-mono text-ink">
+                    <Phone size={12} strokeWidth={1.75} aria-hidden="true" />
+                    <span>{student.mobile}</span>
+                  </dd>
+                </div>
+                <div className="min-w-0">
+                  <dt className="font-mono text-[11px] uppercase tracking-wider text-muted">
+                    Email (detail only)
+                  </dt>
+                  <dd className="mt-0.5 flex items-center gap-1.5 font-mono text-ink break-all">
+                    <Mail size={12} strokeWidth={1.75} className="shrink-0" aria-hidden="true" />
+                    <span>{student.email}</span>
+                  </dd>
+                </div>
+              </dl>
+            </section>
 
-        {/* Confirm or change category (Steps 1 & 3 only) */}
-        {canChangeCategory && (
-          <section
-            aria-label="Category verification"
-            className="rounded-control border border-border bg-surface p-3.5 space-y-2.5"
-          >
-            <div className="flex items-center justify-between gap-2">
-              <label
-                htmlFor="detail-category-select"
-                className="inline-flex items-center gap-1.5 text-xs font-semibold text-ink"
+            {/* Confirm or change category (Steps 1 & 3 only) */}
+            {canChangeCategory && normalizedCategories.length > 0 && (
+              <section
+                aria-label="Category verification"
+                className="rounded-control border border-border bg-surface p-3.5 space-y-2.5"
               >
-                <Tag size={14} strokeWidth={1.75} className="text-brand" aria-hidden="true" />
-                <span>Confirm or change category</span>
-              </label>
-              <MonoTag variant="info">STEP {activeStage.id}</MonoTag>
-            </div>
+                <div className="flex items-center justify-between gap-2">
+                  <label
+                    htmlFor="detail-category-select"
+                    className="inline-flex items-center gap-1.5 text-xs font-semibold text-ink"
+                  >
+                    <Tag size={14} strokeWidth={1.75} className="text-brand" aria-hidden="true" />
+                    <span>Confirm or change category</span>
+                  </label>
+                  <MonoTag variant="info">STEP {stageOrder}</MonoTag>
+                </div>
 
-            <div className="flex flex-wrap items-center gap-2">
-              <select
-                id="detail-category-select"
-                value={draftCategory}
-                onChange={(e) => setDraftCategory(e.target.value)}
-                className="min-h-[44px] min-w-0 flex-1 rounded-control border border-border-strong bg-surface px-3 text-sm text-ink focus:border-brand"
-              >
-                {categories.map((cat) => (
-                  <option key={cat} value={cat}>
-                    {cat}
-                  </option>
-                ))}
-              </select>
-              <Button
-                type="button"
-                variant="secondary"
-                size="sm"
-                onClick={() => onCategorySave(student.id, draftCategory)}
-              >
-                {draftCategory === student.category
-                  ? "Confirm category"
-                  : "Save category"}
-              </Button>
-            </div>
-          </section>
-        )}
-
-        {/* Primary & Secondary stage actions */}
-        {(canCompleteCurrentStage || canCorrectThisStage) && (
-          <section
-            aria-label="Stage actions"
-            className="rounded-control border border-border bg-surface-subtle p-3.5 space-y-2"
-          >
-            {canCompleteCurrentStage && (
-              <Button
-                type="button"
-                variant="primary"
-                fullWidth
-                onClick={onRequestComplete}
-              >
-                <CheckCircle2 size={16} strokeWidth={1.75} aria-hidden="true" />
-                <span>Mark stage complete</span>
-              </Button>
+                <div className="flex flex-wrap items-center gap-2">
+                  <select
+                    id="detail-category-select"
+                    value={draftCategoryValue}
+                    disabled={submitting}
+                    onChange={(e) => setDraftCategoryValue(e.target.value)}
+                    className="min-h-[44px] min-w-0 flex-1 rounded-control border border-border-strong bg-surface px-3 text-sm text-ink focus:border-brand disabled:opacity-60"
+                  >
+                    {normalizedCategories.map((cat) => (
+                      <option key={cat.value} value={cat.value}>
+                        {cat.label}
+                      </option>
+                    ))}
+                  </select>
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    size="sm"
+                    disabled={submitting}
+                    onClick={() =>
+                      onCategorySave(
+                        student.id,
+                        selectedCategoryOption?.value,
+                        selectedCategoryOption?.label,
+                      )
+                    }
+                  >
+                    {isSameCategory ? "Confirm category" : "Save category"}
+                  </Button>
+                </div>
+              </section>
             )}
 
-            {canCorrectThisStage && (
-              <Button
-                type="button"
-                variant="secondary"
-                fullWidth
-                onClick={onRequestCorrect}
-                className="border-danger/40 text-danger hover:bg-danger-bg"
+            {/* Primary & Secondary stage actions */}
+            {(canCompleteCurrentStage || canCorrectThisStage) && (
+              <section
+                aria-label="Stage actions"
+                className="rounded-control border border-border bg-surface-subtle p-3.5 space-y-2"
               >
-                <RotateCcw size={16} strokeWidth={1.75} aria-hidden="true" />
-                <span>Correct status</span>
-              </Button>
+                {canCompleteCurrentStage && (
+                  <Button
+                    type="button"
+                    variant="primary"
+                    fullWidth
+                    disabled={submitting}
+                    onClick={onRequestComplete}
+                  >
+                    <CheckCircle2 size={16} strokeWidth={1.75} aria-hidden="true" />
+                    <span>Mark stage complete</span>
+                  </Button>
+                )}
+
+                {canCorrectThisStage && (
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    fullWidth
+                    disabled={submitting}
+                    onClick={onRequestCorrect}
+                    className="border-danger/40 text-danger hover:bg-danger-bg"
+                  >
+                    <RotateCcw size={16} strokeWidth={1.75} aria-hidden="true" />
+                    <span>Correct status</span>
+                  </Button>
+                )}
+              </section>
             )}
-          </section>
-        )}
 
-        {/* Mini 10-stage journey overview */}
-        <section aria-label="Student route progress" className="space-y-3">
-          <h3 className="font-mono text-[11px] font-medium uppercase tracking-wider text-muted">
-            Admission route (Steps 1–10)
-          </h3>
-          <div className="rounded-control border border-border bg-surface p-3.5">
-            <RouteLine
-              stops={miniStops}
-              orientation="vertical"
-              theme="light"
-              showStatusIcons
-              ariaLabel="Student 10-stage progress"
-            />
-          </div>
-        </section>
+            {/* Stage-specific document checklist (Step 3 admission, Step 4 scholarship only) */}
+            {checklistConfig && (
+              <section aria-label={checklistConfig.title} className="space-y-2.5">
+                <div className="flex items-center justify-between gap-2">
+                  <h3 className="inline-flex items-center gap-1.5 font-mono text-[11px] font-medium uppercase tracking-wider text-muted">
+                    <FileText size={13} strokeWidth={1.75} aria-hidden="true" />
+                    <span>{checklistConfig.title}</span>
+                  </h3>
+                  <span className="font-mono text-[11px] tabular-nums text-muted">
+                    {checklistConfig.items.length} items
+                  </span>
+                </div>
 
-        {/* Stage history list */}
-        <section aria-label="Stage history" className="space-y-2.5">
-          <div className="flex items-center justify-between gap-2">
-            <h3 className="font-mono text-[11px] font-medium uppercase tracking-wider text-muted">
-              Stage history
-            </h3>
-            <span className="font-mono text-[11px] tabular-nums text-muted">
-              {history.length} {history.length === 1 ? "entry" : "entries"}
-            </span>
-          </div>
-
-          {history.length === 0 ? (
-            <p className="rounded-control border border-border bg-surface-subtle px-3.5 py-3 text-xs text-muted">
-              No stage completions or edits recorded yet.
-            </p>
-          ) : (
-            <ul className="space-y-2">
-              {history.map((entry) => (
-                <li
-                  key={entry.id}
-                  className="rounded-control border border-border bg-surface px-3.5 py-2.5 text-xs space-y-1"
-                >
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <MonoTag variant={historyTagVariant(entry)}>
-                      {historyTagText(entry)}
-                    </MonoTag>
-                    <span className="font-mono text-[11px] tabular-nums text-muted">
-                      {entry.timestampLabel}
-                    </span>
-                  </div>
-                  <p className="font-medium text-ink">
-                    {formatHistoryAction(entry)}
+                {checklistConfig.items.length === 0 ? (
+                  <p className="rounded-control border border-border bg-surface-subtle px-3.5 py-3 text-xs text-muted">
+                    {student.category
+                      ? "No documents listed for this category."
+                      : "Assign a category to load category-specific documents."}
                   </p>
-                  <p className="text-muted">By {entry.performedBy}</p>
-                  {entry.reason && (
-                    <p className="rounded-tag border border-border bg-surface-subtle px-2.5 py-1.5 text-ink">
-                      Reason: {entry.reason}
-                    </p>
-                  )}
-                </li>
-              ))}
-            </ul>
-          )}
-        </section>
+                ) : (
+                  <ul className="divide-y divide-border rounded-control border border-border bg-surface">
+                    {checklistConfig.items.map((item) => (
+                      <li key={item.name} className="px-3.5 py-2.5 text-xs space-y-1">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <span className="font-medium text-ink">{item.name}</span>
+                          {item.isConditional && (
+                            <MonoTag variant="neutral">IF APPLICABLE</MonoTag>
+                          )}
+                        </div>
+                        {item.note && (
+                          <p className="text-muted">{item.note}</p>
+                        )}
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </section>
+            )}
+
+            {/* Mini 10-stage journey overview */}
+            <section aria-label="Student route progress" className="space-y-3">
+              <h3 className="font-mono text-[11px] font-medium uppercase tracking-wider text-muted">
+                Admission route (Steps 1–10)
+              </h3>
+              <div className="rounded-control border border-border bg-surface p-3.5">
+                <RouteLine
+                  stops={miniStops}
+                  orientation="vertical"
+                  theme="light"
+                  showStatusIcons
+                  ariaLabel="Student 10-stage progress"
+                />
+              </div>
+            </section>
+
+            {/* Stage history list */}
+            <section aria-label="Stage history" className="space-y-2.5">
+              <div className="flex items-center justify-between gap-2">
+                <h3 className="font-mono text-[11px] font-medium uppercase tracking-wider text-muted">
+                  Stage history
+                </h3>
+                <span className="font-mono text-[11px] tabular-nums text-muted">
+                  {history.length} {history.length === 1 ? "entry" : "entries"}
+                </span>
+              </div>
+
+              {history.length === 0 ? (
+                <p className="rounded-control border border-border bg-surface-subtle px-3.5 py-3 text-xs text-muted">
+                  No stage completions or edits recorded yet.
+                </p>
+              ) : (
+                <ul className="space-y-2">
+                  {history.map((entry) => (
+                    <li
+                      key={entry.id}
+                      className="rounded-control border border-border bg-surface px-3.5 py-2.5 text-xs space-y-1"
+                    >
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <MonoTag variant={historyTagVariant(entry)}>
+                          {historyTagText(entry)}
+                        </MonoTag>
+                        <span className="font-mono text-[11px] tabular-nums text-muted">
+                          {entry.timestampLabel}
+                        </span>
+                      </div>
+                      <p className="font-medium text-ink">
+                        {formatHistoryAction(entry)}
+                      </p>
+                      <p className="text-muted">By {entry.performedBy}</p>
+                      {entry.referenceNumber && (
+                        <p className="font-mono text-ink">
+                          Receipt / Ref: {entry.referenceNumber}
+                        </p>
+                      )}
+                      {entry.reason && (
+                        <p className="rounded-tag border border-border bg-surface-subtle px-2.5 py-1.5 text-ink">
+                          Reason: {entry.reason}
+                        </p>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </section>
+          </>
+        ) : null}
       </div>
     </div>
   );
+
+  const panelName = student?.name || "selected student";
 
   if (isMobileViewport) {
     return (
       <div
         role="dialog"
         aria-modal="true"
-        aria-label={`Student detail for ${student.name}`}
+        aria-label={`Student detail for ${panelName}`}
         className="fixed inset-0 z-40 overflow-hidden bg-surface lg:hidden"
       >
         {content}
@@ -401,7 +536,7 @@ export function StudentDetailPanel({
 
   return (
     <aside
-      aria-label={`Student detail for ${student.name}`}
+      aria-label={`Student detail for ${panelName}`}
       className="hidden lg:block lg:col-span-5"
     >
       <div className="sticky top-20 max-h-[calc(100vh-6.5rem)] overflow-hidden rounded-panel border border-border bg-surface shadow-card flex flex-col">

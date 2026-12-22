@@ -19,6 +19,9 @@ import {
 import { StudentDetailPanel } from "./StudentDetailPanel.jsx";
 
 export function StaffQueueView({
+  stages = [],
+  selectedStageId = null,
+  onStageChange = null,
   activeStage,
   assignedStaff,
   departments = [],
@@ -27,19 +30,32 @@ export function StaffQueueView({
   waitingCount,
   completedCount,
   searchQuery,
+  searchPlaceholder = "Search by Tracking ID or student name...",
   departmentFilter,
   sortOrder,
+  sortOptionsOverride = null,
+  controlledSort = undefined,
+  onControlledSortChange = null,
   page,
   pageSize,
   totalRows,
   totalPages,
   rows = [],
+  selectedRowId = null,
   selectedStudent,
   selectedStudentJourney,
   selectedStudentHistory = [],
+  selectedDocuments = null,
   canChangeCategory = false,
   loading = false,
   error = false,
+  errorMessage = "We could not retrieve student records for this verification stage.",
+  reconnecting = false,
+  detailLoading = false,
+  detailError = "",
+  submitting = false,
+  dialogError = "",
+  onClearDialogError = null,
   lockPreviewStages = [],
   onTabChange,
   onSearchChange,
@@ -49,6 +65,7 @@ export function StaffQueueView({
   onSelectStudent,
   onCloseStudentPanel,
   onRetry,
+  onRetryDetail,
   onCategorySave,
   onConfirmComplete,
   onConfirmCorrect,
@@ -58,9 +75,12 @@ export function StaffQueueView({
   const [correctOpen, setCorrectOpen] = useState(false);
   const lastTriggerRef = useRef(null);
 
-  const stageHeading = `Step ${activeStage.id}, ${
+  const stageOrder = activeStage.order ?? activeStage.id;
+  const stageHeading = `Step ${stageOrder}, ${
     activeStage.fullName || activeStage.name
   }`;
+  const panelOpen = Boolean(selectedRowId || selectedStudent || detailLoading || detailError);
+  const effectiveSelectedRowKey = selectedRowId ?? selectedStudent?.id ?? null;
 
   const departmentOptions = [
     { value: "all", label: "All departments" },
@@ -70,7 +90,7 @@ export function StaffQueueView({
     })),
   ];
 
-  const sortOptions = [
+  const sortOptions = sortOptionsOverride || [
     {
       value: "time_asc",
       label:
@@ -117,26 +137,28 @@ export function StaffQueueView({
     {
       key: "name",
       label: "Student",
-      sortable: true,
+      sortable: !onControlledSortChange,
       render: (row) => (
         <div className="min-w-0">
           <p className="font-medium text-ink">{row.name}</p>
-          <p className="font-mono text-[11px] text-muted">
-            {row.capNumber} · {row.admissionRound}
-          </p>
+          {row.capNumber && (
+            <p className="font-mono text-[11px] text-muted">
+              {row.capNumber} · {row.admissionRound}
+            </p>
+          )}
         </div>
       ),
     },
     {
       key: "departmentName",
       label: "Department",
-      sortable: true,
+      sortable: !onControlledSortChange,
       render: (row) => (
         <span
           title={row.departmentName}
           className="text-sm text-ink whitespace-nowrap"
         >
-          {selectedStudent ? row.departmentCode : row.departmentName}
+          {panelOpen ? (row.departmentCode || row.departmentName) : row.departmentName}
         </span>
       ),
     },
@@ -144,7 +166,7 @@ export function StaffQueueView({
       key: "stageTime",
       label: activeTab === "waiting" ? "Waiting since" : "Completed at",
       sortable: true,
-      sortValue: (row) => row.stageTimeMinutes,
+      sortValue: (row) => row.stageTimeMs ?? row.stageTimeMinutes,
       mono: true,
       render: (row) => (
         <span className="whitespace-nowrap">{row.stageTime}</span>
@@ -153,7 +175,7 @@ export function StaffQueueView({
     {
       key: "stageStatusLabel",
       label: "Status",
-      sortable: true,
+      sortable: !onControlledSortChange,
       render: (row) => (
         <StatusBadge
           variant={row.tabStatus === "done" ? "done" : "current"}
@@ -169,7 +191,7 @@ export function StaffQueueView({
         <Button
           type="button"
           size="sm"
-          variant={selectedStudent?.id === row.id ? "primary" : "secondary"}
+          variant={effectiveSelectedRowKey === row.id ? "primary" : "secondary"}
           onClick={(e) => handleOpenRow(row, e)}
         >
           Open
@@ -187,10 +209,33 @@ export function StaffQueueView({
 
       <PageHeader
         title={stageHeading}
-        description={`Counter queue managed by ${assignedStaff.name} (${assignedStaff.email}).`}
+        description={
+          assignedStaff.email
+            ? `Counter queue managed by ${assignedStaff.name} (${assignedStaff.email}).`
+            : `Counter queue managed by ${assignedStaff.name}.`
+        }
         badge={<MonoTag variant="info">COUNTER DESK</MonoTag>}
         actions={
           <div className="flex flex-wrap items-center gap-2">
+            {stages.length > 1 && onStageChange && (
+              <select
+                aria-label="Select assigned stage"
+                value={selectedStageId ?? ""}
+                onChange={(e) => onStageChange(Number(e.target.value))}
+                className="min-h-[44px] rounded-control border border-border-strong bg-surface px-3 text-sm font-medium text-ink focus:border-brand"
+              >
+                {stages.map((st) => (
+                  <option key={st.id} value={st.id}>
+                    Step {st.order}: {st.name}
+                  </option>
+                ))}
+              </select>
+            )}
+            {reconnecting && (
+              <MonoTag variant="warn" aria-live="polite">
+                Reconnecting...
+              </MonoTag>
+            )}
             <FloorBadge
               floor={activeStage.floorCode}
               label={activeStage.locationLabel}
@@ -257,7 +302,7 @@ export function StaffQueueView({
         searchValue={searchQuery}
         onSearchChange={onSearchChange}
         searchLabel="Search by Tracking ID"
-        searchPlaceholder="Search by Tracking ID or student name..."
+        searchPlaceholder={searchPlaceholder}
         selects={[
           {
             id: "staff-queue-department",
@@ -279,7 +324,7 @@ export function StaffQueueView({
       {error ? (
         <ErrorState
           title="Could not load counter queue"
-          message="We could not retrieve student records for this verification stage."
+          message={errorMessage}
           retryLabel="Try again"
           onRetry={onRetry}
         />
@@ -287,7 +332,7 @@ export function StaffQueueView({
         <div className="grid grid-cols-1 gap-5 lg:grid-cols-12 items-start">
           <div
             className={
-              selectedStudent ? "lg:col-span-7 space-y-4 min-w-0" : "lg:col-span-12 space-y-4 min-w-0"
+              panelOpen ? "lg:col-span-7 space-y-4 min-w-0" : "lg:col-span-12 space-y-4 min-w-0"
             }
           >
             <DataTable
@@ -296,8 +341,11 @@ export function StaffQueueView({
               rows={rows}
               rowKey="id"
               loading={loading}
-              minWidthClass={selectedStudent ? "min-w-[560px]" : "min-w-[640px]"}
-              selectedRowKey={selectedStudent?.id ?? null}
+              compact={panelOpen}
+              minWidthClass={panelOpen ? "min-w-0" : "min-w-[640px]"}
+              sort={controlledSort}
+              onSortChange={onControlledSortChange}
+              selectedRowKey={effectiveSelectedRowKey}
               onRowSelect={handleOpenRow}
               emptyIcon={ListChecks}
               emptyTitle={
@@ -356,17 +404,29 @@ export function StaffQueueView({
           </div>
 
           <StudentDetailPanel
+            panelOpen={panelOpen}
             student={selectedStudent}
             journey={selectedStudentJourney}
             history={selectedStudentHistory}
+            documents={selectedDocuments}
             activeStage={activeStage}
             activeTab={activeTab}
             categories={categories}
             canChangeCategory={canChangeCategory}
+            loading={detailLoading}
+            error={detailError}
+            submitting={submitting}
+            onRetry={onRetryDetail}
             onClose={handleClosePanel}
             onCategorySave={onCategorySave}
-            onRequestComplete={() => setConfirmOpen(true)}
-            onRequestCorrect={() => setCorrectOpen(true)}
+            onRequestComplete={() => {
+              onClearDialogError?.();
+              setConfirmOpen(true);
+            }}
+            onRequestCorrect={() => {
+              onClearDialogError?.();
+              setCorrectOpen(true);
+            }}
           />
         </div>
       )}
@@ -375,10 +435,16 @@ export function StaffQueueView({
         open={confirmOpen}
         student={selectedStudent}
         stage={activeStage}
-        onCancel={() => setConfirmOpen(false)}
-        onConfirm={(id) => {
+        submitting={submitting}
+        errorMessage={dialogError}
+        onCancel={() => {
+          onClearDialogError?.();
           setConfirmOpen(false);
-          onConfirmComplete(id);
+        }}
+        onConfirm={async (id, referenceNumber) => {
+          const result = await onConfirmComplete(id, referenceNumber);
+          if (result?.keepOpen) return;
+          setConfirmOpen(false);
         }}
       />
 
@@ -387,10 +453,16 @@ export function StaffQueueView({
         student={selectedStudent}
         stage={activeStage}
         lockedLaterStages={lockPreviewStages}
-        onCancel={() => setCorrectOpen(false)}
-        onConfirm={(id, reason) => {
+        submitting={submitting}
+        errorMessage={dialogError}
+        onCancel={() => {
+          onClearDialogError?.();
           setCorrectOpen(false);
-          onConfirmCorrect(id, reason);
+        }}
+        onConfirm={async (id, reason) => {
+          const result = await onConfirmCorrect(id, reason);
+          if (result?.keepOpen) return;
+          setCorrectOpen(false);
         }}
       />
     </div>

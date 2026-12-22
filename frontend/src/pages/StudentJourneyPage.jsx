@@ -28,6 +28,8 @@ export default function StudentJourneyPage() {
       currentStageOrder={journey?.currentStageOrder || 1}
       activeStage={journey?.activeStage || null}
       stages={journey?.stages || []}
+      documents={journey?.documents || null}
+      categoryConfirmed={journey?.categoryConfirmed ?? false}
       coordinatorPhone={journey?.coordinatorPhone || null}
       loading={loading}
       error={error}

@@ -12,17 +12,22 @@ export function DataTable({
   emptyTitle = "No records found",
   emptyDescription,
   initialSort = null,
+  sort: controlledSort = undefined,
+  onSortChange = null,
   caption,
   onRowSelect,
   selectedRowKey = null,
   footerRow = null,
   minWidthClass = "min-w-[680px]",
+  compact = false,
 }) {
-  const [sort, setSort] = useState(initialSort);
+  const [internalSort, setInternalSort] = useState(initialSort);
   const [sortAnnouncement, setSortAnnouncement] = useState("");
   const animatedOnceRef = useRef(false);
+  const sort = controlledSort !== undefined ? controlledSort : internalSort;
 
   const sortedRows = useMemo(() => {
+    if (onSortChange) return rows;
     if (!sort?.key || rows.length === 0) return rows;
     const col = columns.find((c) => c.key === sort.key);
     if (!col) return rows;
@@ -39,7 +44,7 @@ export function DataTable({
       }
       return String(av).localeCompare(String(bv)) * factor;
     });
-  }, [columns, rows, sort]);
+  }, [columns, onSortChange, rows, sort]);
 
   const shouldStaggerRows = !loading && sortedRows.length > 0 && !animatedOnceRef.current;
   if (shouldStaggerRows) {
@@ -48,16 +53,19 @@ export function DataTable({
 
   function toggleSort(col) {
     if (!col.sortable) return;
-    setSort((prev) => {
-      const nextDir =
-        prev?.key === col.key && prev.dir === "asc" ? "desc" : "asc";
-      setSortAnnouncement(
-        `Sorted by ${col.label}, ${
-          nextDir === "asc" ? "ascending" : "descending"
-        }`,
-      );
-      return { key: col.key, dir: nextDir };
-    });
+    const nextDir =
+      sort?.key === col.key && sort.dir === "asc" ? "desc" : "asc";
+    const nextSort = { key: col.key, dir: nextDir };
+    setSortAnnouncement(
+      `Sorted by ${col.label}, ${
+        nextDir === "asc" ? "ascending" : "descending"
+      }`,
+    );
+    if (onSortChange) {
+      onSortChange(nextSort);
+    } else {
+      setInternalSort(nextSort);
+    }
   }
 
   return (
@@ -86,7 +94,9 @@ export function DataTable({
                     key={col.key}
                     scope="col"
                     aria-sort={ariaSort}
-                    className={`px-4 py-3 font-mono text-[11px] font-medium uppercase tracking-wider text-muted ${
+                    className={`${
+                      compact ? "px-2.5 py-2.5" : "px-4 py-3"
+                    } whitespace-nowrap font-mono text-[11px] font-medium uppercase tracking-wider text-muted ${
                       col.align === "right" ? "text-right" : "text-left"
                     }`}
                   >
@@ -192,7 +202,9 @@ export function DataTable({
                       {columns.map((col) => (
                         <td
                           key={col.key}
-                          className={`px-4 py-3.5 align-middle ${
+                          className={`${
+                            compact ? "px-2.5 py-3" : "px-4 py-3.5"
+                          } align-middle ${
                             col.align === "right" ? "text-right" : "text-left"
                           } ${
                             col.mono

@@ -230,7 +230,7 @@ export function RouteLine({
                           : "border-bar-current bg-surface"
                         : isDark
                           ? "border-chrome-outline bg-chrome-950 text-on-chrome-muted"
-                          : "border-bar-locked bg-surface text-muted"
+                          : "border-bar-locked bg-locked-bg text-locked"
                   }`}
                 >
                   {isDone && showStatusIcons && (
@@ -290,8 +290,8 @@ export function RouteLine({
                             isCurrent
                               ? "font-semibold text-ink"
                               : isDone
-                                ? "font-medium text-ink"
-                                : "text-muted"
+                                ? "font-medium text-ink/85"
+                                : "text-locked"
                           }`
                         : `font-mono text-xs uppercase tracking-wide ${
                             isCurrent
@@ -318,13 +318,15 @@ export function RouteLine({
                       isCurrent
                         ? "font-medium text-current"
                         : isDone
-                          ? "text-done"
+                          ? "text-done/90"
                           : "text-muted"
                     }`}
                   >
                     {stop.sublabel}
                   </p>
                 )}
+
+                {stop.extra && <div className="mt-2.5 pl-6">{stop.extra}</div>}
               </div>
 
               {stop.count !== undefined && (

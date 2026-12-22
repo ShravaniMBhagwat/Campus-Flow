@@ -1,9 +1,14 @@
 import {
   CheckCircle2,
+  ChevronDown,
+  ChevronUp,
+  FileText,
+  HelpCircle,
   Navigation,
   Phone,
   RefreshCw,
 } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
 import { StudentLayout } from "../layout/StudentLayout.jsx";
 import { Button } from "../ui/Button.jsx";
 import { ErrorState } from "../ui/ErrorState.jsx";
@@ -14,6 +19,7 @@ import { SectionTitle } from "../ui/SectionTitle.jsx";
 import { Skeleton } from "../ui/Skeleton.jsx";
 import { StatusBadge } from "../ui/StatusBadge.jsx";
 import { TrackingId } from "../ui/TrackingId.jsx";
+import { DocumentChecklist, resolveChecklistItems } from "./DocumentChecklist.jsx";
 
 function SegmentedStageBar({ currentStage, completed, stageName }) {
   const doneCount = completed ? 10 : Math.max(0, currentStage - 1);
@@ -111,6 +117,8 @@ export function StudentJourneyView({
   currentStageOrder = 1,
   activeStage = null,
   stages = [],
+  documents = null,
+  categoryConfirmed = true,
   coordinatorPhone = null,
   loading = false,
   error = null,
@@ -126,10 +134,144 @@ export function StudentJourneyView({
   checklistSlot = null,
   previewControls = null,
 }) {
+  // Visual-only checklist state; intentionally kept in memory and never persisted.
+  const [checkedMap, setCheckedMap] = useState({});
+  const [openRouteDocs, setOpenRouteDocs] = useState({});
+  const prevStageStatusesRef = useRef({});
+
+  useEffect(() => {
+    const prev = prevStageStatusesRef.current;
+    const nextMap = {};
+    const toCollapse = [];
+
+    for (const st of stages) {
+      nextMap[st.id] = st.status;
+      if ((st.id === 3 || st.id === 4) && prev[st.id] && prev[st.id] !== "done" && st.status === "done") {
+        toCollapse.push(st.id);
+      }
+    }
+
+    prevStageStatusesRef.current = nextMap;
+    if (toCollapse.length > 0) {
+      setOpenRouteDocs((cur) => {
+        const updated = { ...cur };
+        for (const id of toCollapse) {
+          updated[id] = false;
+        }
+        return updated;
+      });
+    }
+  }, [stages]);
+
+  function handleToggleCheck(key) {
+    setCheckedMap((prev) => ({
+      ...prev,
+      [key]: !prev[key],
+    }));
+  }
+
+  function handleToggleRouteDoc(stageId) {
+    setOpenRouteDocs((prev) => ({
+      ...prev,
+      [stageId]: !prev[stageId],
+    }));
+  }
+
+  const admissionItems = resolveChecklistItems({
+    kind: "admission",
+    documents,
+    categoryConfirmed,
+  });
+  const scholarshipItems = resolveChecklistItems({
+    kind: "scholarship",
+    documents,
+    categoryConfirmed,
+  });
+
   const phoneAvailable = isPhoneConfirmed(coordinatorPhone);
   const telHref = phoneAvailable
     ? `tel:${String(coordinatorPhone).replace(/\s+/g, "")}`
     : null;
+
+  const activeChecklist =
+    !completed && activeStage?.order === 3 && (admissionItems.length > 0 || (documents && !categoryConfirmed)) ? (
+      <DocumentChecklist
+        kind="admission"
+        title="What to bring"
+        items={admissionItems}
+        categoryConfirmed={categoryConfirmed}
+        checkedMap={checkedMap}
+        onToggleItem={handleToggleCheck}
+      />
+    ) : !completed && activeStage?.order === 4 && (scholarshipItems.length > 0 || (documents && !categoryConfirmed)) ? (
+      <DocumentChecklist
+        kind="scholarship"
+        title="Documents for scholarship verification"
+        items={scholarshipItems}
+        categoryConfirmed={categoryConfirmed}
+        checkedMap={checkedMap}
+        onToggleItem={handleToggleCheck}
+      />
+    ) : null;
+
+  const routeStopsWithDocs = stages.map((st) => {
+    if ((st.id !== 3 && st.id !== 4) || st.status === "current" || !documents) {
+      return st;
+    }
+
+    const kind = st.id === 3 ? "admission" : "scholarship";
+    const items = kind === "admission" ? admissionItems : scholarshipItems;
+    if (items.length === 0) {
+      return st;
+    }
+
+    const isExpanded = Boolean(openRouteDocs[st.id]);
+    const regionId = `route-stage-${st.id}-docs`;
+
+    return {
+      ...st,
+      extra: (
+        <div className="space-y-2">
+          <button
+            type="button"
+            aria-expanded={isExpanded}
+            aria-controls={regionId}
+            onClick={() => handleToggleRouteDoc(st.id)}
+            className="inline-flex min-h-[44px] items-center gap-2 rounded-control border border-border-strong bg-surface-subtle px-3 text-xs font-medium text-ink transition-colors duration-150 hover:bg-locked-bg cursor-pointer"
+          >
+            <FileText size={14} strokeWidth={1.75} className="text-brand shrink-0" aria-hidden="true" />
+            <span>Documents</span>
+            {isExpanded ? (
+              <ChevronUp size={14} strokeWidth={1.75} className="text-muted shrink-0" aria-hidden="true" />
+            ) : (
+              <ChevronDown size={14} strokeWidth={1.75} className="text-muted shrink-0" aria-hidden="true" />
+            )}
+          </button>
+
+          {isExpanded && (
+            <div
+              id={regionId}
+              role="region"
+              aria-label={
+                kind === "admission"
+                  ? "Step 3 admission documents"
+                  : "Step 4 scholarship documents"
+              }
+            >
+              <DocumentChecklist
+                kind={kind}
+                items={items}
+                categoryConfirmed={categoryConfirmed}
+                checkedMap={checkedMap}
+                onToggleItem={handleToggleCheck}
+                embedded={false}
+              />
+            </div>
+          )}
+        </div>
+      ),
+    };
+  });
 
   const headerRight = (
     <div className="flex flex-wrap items-center justify-end gap-2">
@@ -208,15 +350,23 @@ export function StudentJourneyView({
                   </p>
                 </div>
 
-                <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="space-y-2.5">
                   <TrackingId
                     value={student.trackingId}
                     className="max-w-full"
                   />
                   {student.categoryName && (
-                    <span className="font-mono text-[11px] uppercase tracking-wider text-muted">
-                      Category: {student.categoryName}
-                    </span>
+                    <div className="space-y-0.5">
+                      <p className="font-mono text-[11px] uppercase tracking-wider text-muted">
+                        Category: {student.categoryName}
+                      </p>
+                      {!categoryConfirmed && (
+                        <p className="text-xs text-muted">
+                          From your admission record. Staff will confirm it at
+                          Reception.
+                        </p>
+                      )}
+                    </div>
                   )}
                 </div>
 
@@ -301,8 +451,8 @@ export function StudentJourneyView({
                       </div>
                     </div>
 
-                    {/* How to get there */}
-                    <div className="border-t border-border pt-3.5 space-y-1.5">
+                    {/* Primary focus: How to get there */}
+                    <div className="rounded-control border border-border bg-surface-subtle p-3.5 space-y-2">
                       <div className="flex flex-wrap items-center gap-2">
                         <Navigation
                           size={15}
@@ -316,7 +466,7 @@ export function StudentJourneyView({
                         {directionBadge}
                       </div>
                       {activeStage.directionText && (
-                        <p className="text-sm text-ink leading-relaxed">
+                        <p className="text-sm font-medium text-ink leading-relaxed">
                           {activeStage.directionText}
                         </p>
                       )}
@@ -326,44 +476,13 @@ export function StudentJourneyView({
                         </p>
                       )}
                       {activeStage.step3Note && (
-                        <p className="rounded-control border border-border bg-surface-subtle px-3 py-2 text-xs text-ink">
+                        <p className="rounded-tag border border-border bg-surface px-3 py-2 text-xs text-ink">
                           {activeStage.step3Note}
                         </p>
                       )}
                     </div>
 
-                    {checklistSlot}
-
-                    {/* Coordinator Call Help */}
-                    <div className="border-t border-border pt-3.5 space-y-2">
-                      {phoneAvailable ? (
-                        <>
-                          <Button
-                            as="a"
-                            href={telHref}
-                            variant="secondary"
-                            fullWidth
-                          >
-                            <Phone
-                              size={16}
-                              strokeWidth={1.75}
-                              aria-hidden="true"
-                            />
-                            <span>Call the Admission Coordinator</span>
-                          </Button>
-                          <p className="text-xs text-muted">
-                            If you are lost or stuck, call for help:{" "}
-                            <span className="font-mono font-medium text-ink whitespace-nowrap">
-                              {coordinatorPhone}
-                            </span>
-                          </p>
-                        </>
-                      ) : (
-                        <p className="text-xs text-muted">
-                          Ask at the Reception desk if you need help.
-                        </p>
-                      )}
-                    </div>
+                    {checklistSlot || activeChecklist}
                   </section>
                 )
               )}
@@ -379,7 +498,7 @@ export function StudentJourneyView({
                 />
 
                 <RouteLine
-                  stops={stages}
+                  stops={routeStopsWithDocs}
                   orientation="vertical"
                   theme="light"
                   showStatusIcons
@@ -388,8 +507,8 @@ export function StudentJourneyView({
                 />
               </section>
 
-              {/* 4. Calm Footer Note */}
-              <footer className="rounded-control border border-border bg-surface-subtle px-4 py-3 text-xs text-muted flex items-start gap-2.5">
+              {/* 4. Calm Auto-Update Note */}
+              <div className="rounded-control border border-border bg-surface-subtle px-4 py-3 text-xs text-muted flex items-start gap-2.5">
                 <RefreshCw
                   size={14}
                   strokeWidth={1.75}
@@ -400,7 +519,49 @@ export function StudentJourneyView({
                   This page updates automatically. Do not close it; staff will
                   confirm each step.
                 </p>
-              </footer>
+              </div>
+
+              {/* 5. Need Help Footer Section */}
+              <section
+                aria-label="Need help"
+                className="rounded-panel border border-border bg-surface p-5 shadow-card space-y-3"
+              >
+                <div className="flex items-center gap-2">
+                  <HelpCircle
+                    size={17}
+                    strokeWidth={1.75}
+                    className="text-brand shrink-0"
+                    aria-hidden="true"
+                  />
+                  <h2 className="text-base font-semibold text-ink">
+                    Need help?
+                  </h2>
+                </div>
+
+                {phoneAvailable && (
+                  <Button
+                    as="a"
+                    href={telHref}
+                    variant="secondary"
+                    fullWidth
+                  >
+                    <Phone
+                      size={16}
+                      strokeWidth={1.75}
+                      aria-hidden="true"
+                    />
+                    <span>Call the Admission Coordinator</span>
+                  </Button>
+                )}
+
+                <p className="text-sm font-medium text-ink">
+                  Ask at the Reception desk on the Ground Floor.
+                </p>
+                <p className="text-xs text-muted leading-relaxed">
+                  We never store or display your phone number or personal contact
+                  details on this page.
+                </p>
+              </section>
             </>
           )
         )}

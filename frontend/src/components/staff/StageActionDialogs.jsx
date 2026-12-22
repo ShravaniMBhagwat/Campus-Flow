@@ -103,21 +103,59 @@ export function ConfirmCompleteDialog({
   open,
   student,
   stage,
+  submitting = false,
+  errorMessage = "",
   onCancel,
   onConfirm,
 }) {
+  const [referenceNumber, setReferenceNumber] = useState("");
+  const [refError, setRefError] = useState("");
   const confirmBtnRef = useRef(null);
+  const referenceInputRef = useRef(null);
+  const requiresRef = Boolean(stage?.requiresReference);
+  const stageNumber = stage?.order ?? stage?.id;
+
+  useEffect(() => {
+    if (open) {
+      setReferenceNumber("");
+      setRefError("");
+    }
+  }, [open, student?.id, stageNumber]);
 
   if (!open || !student || !stage) return null;
+
+  function handleSubmit(event) {
+    event.preventDefault();
+    if (submitting) return;
+
+    let trimmedRef;
+    if (requiresRef) {
+      trimmedRef = referenceNumber.trim();
+      if (trimmedRef.length < 3 || trimmedRef.length > 40) {
+        setRefError("Enter 3 to 40 characters for the reference number.");
+        referenceInputRef.current?.focus();
+        return;
+      }
+      if (!/^[A-Za-z0-9/._-]+$/.test(trimmedRef)) {
+        setRefError("Use only letters, digits, /, ., _, or -.");
+        referenceInputRef.current?.focus();
+        return;
+      }
+    }
+
+    onConfirm(student.id, trimmedRef);
+  }
 
   return (
     <ModalDialogShell
       open={open}
-      onClose={onCancel}
+      onClose={() => {
+        if (!submitting) onCancel();
+      }}
       titleId="confirm-complete-title"
-      initialFocusRef={confirmBtnRef}
+      initialFocusRef={requiresRef ? referenceInputRef : confirmBtnRef}
     >
-      <div className="space-y-4">
+      <form onSubmit={handleSubmit} className="space-y-4" noValidate>
         <div className="flex items-start justify-between gap-3">
           <div className="flex items-start gap-3">
             <IconTile icon={CheckCircle2} tone="done" />
@@ -136,9 +174,10 @@ export function ConfirmCompleteDialog({
 
           <button
             type="button"
+            disabled={submitting}
             onClick={onCancel}
             aria-label="Close dialog"
-            className="inline-flex min-h-[44px] min-w-[44px] shrink-0 items-center justify-center rounded-control text-muted hover:bg-surface-subtle hover:text-ink transition-colors duration-150 cursor-pointer"
+            className="inline-flex min-h-[44px] min-w-[44px] shrink-0 items-center justify-center rounded-control text-muted hover:bg-surface-subtle hover:text-ink transition-colors duration-150 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
           >
             <X size={18} strokeWidth={1.75} aria-hidden="true" />
           </button>
@@ -149,34 +188,90 @@ export function ConfirmCompleteDialog({
             <span className="text-sm font-semibold text-ink">
               {student.name}
             </span>
-            <span className="font-mono text-xs text-muted">
-              {student.capNumber}
-            </span>
+            {student.capNumber && (
+              <span className="font-mono text-xs text-muted">
+                {student.capNumber}
+              </span>
+            )}
           </div>
           <p className="text-xs text-muted">
-            {student.course}, {student.departmentName} · {student.category}
+            {student.course}, {student.departmentName}
+            {student.category ? ` · ${student.category}` : ""}
           </p>
           <div className="pt-1">
             <TrackingId value={student.trackingId} />
           </div>
           <p className="border-t border-border pt-2 font-mono text-xs font-medium text-ink">
-            Stage {stage.id}: {stage.fullName || stage.name}
+            Step {stageNumber}: {stage.fullName || stage.name}
           </p>
         </div>
 
+        {requiresRef && (
+          <div className="space-y-1.5">
+            <label
+              htmlFor="stage-reference-input"
+              className="block text-sm font-medium text-ink"
+            >
+              {stage.referenceLabel || "Reference number"}
+            </label>
+            <input
+              id="stage-reference-input"
+              ref={referenceInputRef}
+              type="text"
+              maxLength={40}
+              value={referenceNumber}
+              disabled={submitting}
+              onChange={(e) => {
+                setReferenceNumber(e.target.value);
+                if (refError) setRefError("");
+              }}
+              aria-invalid={refError ? "true" : undefined}
+              aria-describedby="stage-reference-help"
+              placeholder="Enter receipt or confirmation number"
+              className={`block w-full min-h-[44px] rounded-control border bg-surface px-3.5 text-base text-ink font-mono placeholder:font-sans placeholder:text-muted transition-colors duration-150 ${
+                refError
+                  ? "border-bar-danger focus:outline-bar-danger"
+                  : "border-border-strong focus:border-brand"
+              }`}
+            />
+            <p
+              id="stage-reference-help"
+              className={`text-xs ${refError ? "font-medium text-danger" : "text-muted"}`}
+            >
+              {refError ||
+                "Required (3–40 characters: letters, digits, /, ., _, or -)."}
+            </p>
+          </div>
+        )}
+
+        {errorMessage && (
+          <div
+            role="alert"
+            className="rounded-control border border-danger/25 bg-danger-bg px-3.5 py-2.5 text-xs font-medium text-danger"
+          >
+            {errorMessage}
+          </div>
+        )}
+
         <div className="flex flex-wrap justify-end gap-2.5 pt-1">
-          <Button variant="secondary" onClick={onCancel}>
+          <Button
+            type="button"
+            variant="secondary"
+            disabled={submitting}
+            onClick={onCancel}
+          >
             Cancel
           </Button>
           <Button
             ref={confirmBtnRef}
+            type="submit"
             variant="primary"
-            onClick={() => onConfirm(student.id)}
+            loading={submitting}
           >
             Confirm completion
           </Button>
         </div>
-      </div>
+      </form>
     </ModalDialogShell>
   );
 }
@@ -186,19 +281,22 @@ export function CorrectStatusDialog({
   student,
   stage,
   lockedLaterStages = [],
+  submitting = false,
+  errorMessage = "",
   onCancel,
   onConfirm,
 }) {
   const [reason, setReason] = useState("");
   const [errorMsg, setErrorMsg] = useState("");
   const textareaRef = useRef(null);
+  const stageNumber = stage?.order ?? stage?.id;
 
   useEffect(() => {
     if (open) {
       setReason("");
       setErrorMsg("");
     }
-  }, [open, student?.id, stage?.id]);
+  }, [open, student?.id, stageNumber]);
 
   if (!open || !student || !stage) return null;
 
@@ -210,10 +308,16 @@ export function CorrectStatusDialog({
 
   function handleSubmit(event) {
     event.preventDefault();
+    if (submitting) return;
     if (trimmedLen < 10) {
       setErrorMsg(
         "Enter a clear correction reason of at least 10 characters.",
       );
+      textareaRef.current?.focus();
+      return;
+    }
+    if (trimmedLen > 500) {
+      setErrorMsg("Correction reason must be 500 characters or fewer.");
       textareaRef.current?.focus();
       return;
     }
@@ -223,7 +327,9 @@ export function CorrectStatusDialog({
   return (
     <ModalDialogShell
       open={open}
-      onClose={onCancel}
+      onClose={() => {
+        if (!submitting) onCancel();
+      }}
       titleId="correct-status-title"
       initialFocusRef={textareaRef}
     >
@@ -236,7 +342,7 @@ export function CorrectStatusDialog({
                 id="correct-status-title"
                 className="text-lg font-semibold text-ink"
               >
-                Correct status for Step {stage.id}
+                Correct status for Step {stageNumber}
               </h2>
               <p className="mt-0.5 text-sm text-muted">
                 Reopen this stage for{" "}
@@ -248,9 +354,10 @@ export function CorrectStatusDialog({
 
           <button
             type="button"
+            disabled={submitting}
             onClick={onCancel}
             aria-label="Close dialog"
-            className="inline-flex min-h-[44px] min-w-[44px] shrink-0 items-center justify-center rounded-control text-muted hover:bg-surface-subtle hover:text-ink transition-colors duration-150 cursor-pointer"
+            className="inline-flex min-h-[44px] min-w-[44px] shrink-0 items-center justify-center rounded-control text-muted hover:bg-surface-subtle hover:text-ink transition-colors duration-150 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
           >
             <X size={18} strokeWidth={1.75} aria-hidden="true" />
           </button>
@@ -258,7 +365,7 @@ export function CorrectStatusDialog({
 
         <div className="rounded-control border border-danger/25 bg-danger-bg px-3.5 py-2.5 text-xs font-medium text-danger space-y-1">
           <p>
-            Reopening Step {stage.id} returns the student to Waiting, locks any
+            Reopening Step {stageNumber} returns the student to Waiting, locks any
             later stages already completed, and keeps original audit entries.
           </p>
           <p className="font-mono">{lockSentence}</p>
@@ -275,17 +382,20 @@ export function CorrectStatusDialog({
             id="correction-reason-input"
             ref={textareaRef}
             rows={3}
+            maxLength={500}
+            disabled={submitting}
             value={reason}
             onChange={(e) => {
               setReason(e.target.value);
-              if (errorMsg && e.target.value.trim().length >= 10) {
+              const nextLen = e.target.value.trim().length;
+              if (errorMsg && nextLen >= 10 && nextLen <= 500) {
                 setErrorMsg("");
               }
             }}
             aria-invalid={errorMsg ? "true" : undefined}
             aria-describedby="correction-reason-help"
             placeholder="Explain why this stage confirmation is being reverted..."
-            className={`block w-full rounded-control border bg-surface px-3.5 py-2.5 text-sm text-ink placeholder:text-muted transition-colors duration-150 ${
+            className={`block w-full rounded-control border bg-surface px-3.5 py-2.5 text-base text-ink placeholder:text-muted transition-colors duration-150 ${
               errorMsg
                 ? "border-bar-danger focus:outline-bar-danger"
                 : "border-border-strong focus:border-brand"
@@ -296,19 +406,33 @@ export function CorrectStatusDialog({
             className="flex flex-wrap items-center justify-between gap-2 text-xs"
           >
             <span className={errorMsg ? "font-medium text-danger" : "text-muted"}>
-              {errorMsg || "Minimum 10 characters required for the audit log."}
+              {errorMsg || "10 to 500 characters required for the audit log."}
             </span>
             <span className="font-mono tabular-nums text-muted">
-              {trimmedLen} / 10 min
+              {trimmedLen} / 500
             </span>
           </div>
         </div>
 
+        {errorMessage && (
+          <div
+            role="alert"
+            className="rounded-control border border-danger/25 bg-danger-bg px-3.5 py-2.5 text-xs font-medium text-danger"
+          >
+            {errorMessage}
+          </div>
+        )}
+
         <div className="flex flex-wrap justify-end gap-2.5 pt-1">
-          <Button variant="secondary" onClick={onCancel}>
+          <Button
+            type="button"
+            variant="secondary"
+            disabled={submitting}
+            onClick={onCancel}
+          >
             Cancel
           </Button>
-          <Button type="submit" variant="danger">
+          <Button type="submit" variant="danger" loading={submitting}>
             Confirm correction
           </Button>
         </div>

@@ -182,3 +182,91 @@ export function enterStudentRequest(capNumber, mobileLast4) {
 export function fetchStudentJourneyRequest({ signal } = {}) {
   return apiFetch("/api/student/journey", { signal });
 }
+
+export function fetchStaffStagesRequest({ signal } = {}) {
+  return apiFetch("/api/staff/stages", { signal });
+}
+
+export function fetchStaffDepartmentsRequest({ signal } = {}) {
+  return apiFetch("/api/staff/departments", { signal });
+}
+
+export function fetchStaffQueueRequest({
+  stageId,
+  tab = "waiting",
+  search = "",
+  departmentId = "all",
+  sort = "oldest",
+  page = 1,
+  pageSize = 10,
+  signal,
+}) {
+  const params = new URLSearchParams();
+  params.set("tab", tab);
+  params.set("page", String(page));
+  params.set("pageSize", String(pageSize));
+  if (sort) {
+    params.set("sort", sort);
+  }
+  const trimmedSearch = String(search || "").trim();
+  if (trimmedSearch) {
+    params.set("search", trimmedSearch);
+  }
+  if (departmentId && departmentId !== "all") {
+    params.set("departmentId", String(departmentId));
+  }
+  return apiFetch(
+    `/api/staff/stages/${encodeURIComponent(stageId)}/students?${params.toString()}`,
+    { signal },
+  );
+}
+
+export function fetchStaffJourneyRequest(trackingId, { signal } = {}) {
+  return apiFetch(
+    `/api/staff/journeys/${encodeURIComponent(String(trackingId || "").trim().toUpperCase())}`,
+    { signal },
+  );
+}
+
+export function fetchStaffCategoriesRequest({ signal } = {}) {
+  return apiFetch("/api/staff/categories", { signal });
+}
+
+export function completeStaffStageRequest({
+  trackingId,
+  stageId,
+  referenceNumber,
+}) {
+  const body = {};
+  if (referenceNumber !== undefined && referenceNumber !== null) {
+    // Trim whitespace without altering case so receipt identifiers remain exact.
+    body.referenceNumber = String(referenceNumber).trim();
+  }
+  return apiFetch(
+    `/api/staff/journeys/${encodeURIComponent(String(trackingId || "").trim().toUpperCase())}/stages/${encodeURIComponent(stageId)}/complete`,
+    {
+      method: "POST",
+      body: JSON.stringify(body),
+    },
+  );
+}
+
+export function correctStaffStageRequest({ trackingId, stageId, reason }) {
+  return apiFetch(
+    `/api/staff/journeys/${encodeURIComponent(String(trackingId || "").trim().toUpperCase())}/stages/${encodeURIComponent(stageId)}/correct`,
+    {
+      method: "POST",
+      body: JSON.stringify({ reason: String(reason || "").trim() }),
+    },
+  );
+}
+
+export function updateJourneyCategoryRequest({ trackingId, categoryId }) {
+  return apiFetch(
+    `/api/staff/journeys/${encodeURIComponent(String(trackingId || "").trim().toUpperCase())}/category`,
+    {
+      method: "PATCH",
+      body: JSON.stringify({ categoryId: Number(categoryId) }),
+    },
+  );
+}
