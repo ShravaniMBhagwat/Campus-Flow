@@ -274,13 +274,13 @@ export function StudentJourneyView({
   });
 
   const headerRight = (
-    <div className="flex flex-wrap items-center justify-end gap-2">
+    <div className="flex min-w-0 max-w-full flex-wrap items-center gap-x-2 gap-y-1">
       <span
-        className="inline-flex min-h-[44px] items-center gap-2 font-mono text-xs text-muted"
+        className="inline-flex min-h-[36px] min-w-0 items-center gap-1.5 font-mono text-xs text-muted whitespace-nowrap"
         aria-label="Status updated just now"
       >
         <span
-          className={`h-2 w-2 rounded-full ${
+          className={`h-2 w-2 shrink-0 rounded-full ${
             reconnecting ? "bg-bar-current" : "bg-bar-done"
           }`}
           aria-hidden="true"
@@ -339,13 +339,13 @@ export function StudentJourneyView({
               {/* 1. Identity & Progress Block */}
               <section
                 aria-label="Student identity and overall progress"
-                className="rounded-panel border border-border bg-surface p-5 shadow-card space-y-4"
+                className="scroll-mt-[calc(var(--student-header-height,72px)+12px)] rounded-panel border border-border bg-surface p-5 shadow-card space-y-4"
               >
                 <div className="space-y-1">
-                  <h1 className="text-xl font-semibold tracking-tight text-ink">
+                  <h1 className="text-xl font-semibold tracking-tight text-ink break-words [overflow-wrap:anywhere]">
                     {student.name}
                   </h1>
-                  <p className="text-sm text-muted">
+                  <p className="text-sm text-muted break-words">
                     {student.course}, {student.departmentName}
                   </p>
                 </div>
@@ -384,7 +384,7 @@ export function StudentJourneyView({
                 <section
                   key={`done-${flashKey}`}
                   aria-label="Admission completion confirmation"
-                  className="animate-hero-crossfade rounded-panel border border-border border-t-[3px] border-t-bar-done bg-surface p-5 shadow-card space-y-4"
+                  className="scroll-mt-[calc(var(--student-header-height,72px)+12px)] animate-hero-crossfade rounded-panel border border-border border-t-[3px] border-t-bar-done bg-surface p-5 shadow-card space-y-4"
                 >
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <span className="font-mono text-[11px] font-medium uppercase tracking-wider text-done">
@@ -419,7 +419,7 @@ export function StudentJourneyView({
                   <section
                     key={`stage-${activeStage.order}`}
                     aria-label={`Current stage: Step ${activeStage.order}, ${activeStage.name}`}
-                    className="animate-hero-crossfade rounded-panel border border-border border-t-[3px] border-t-signal bg-surface p-5 shadow-card space-y-4"
+                    className="scroll-mt-[calc(var(--student-header-height,72px)+12px)] animate-hero-crossfade rounded-panel border border-border border-t-[3px] border-t-signal bg-surface p-5 shadow-card space-y-4"
                   >
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <span className="inline-flex items-center gap-2 font-mono text-[11px] font-medium uppercase tracking-wider text-current">
@@ -490,7 +490,7 @@ export function StudentJourneyView({
               {/* 3. Full 10-Stage Vertical Route */}
               <section
                 aria-label="Your ten-stage route"
-                className="rounded-panel border border-border bg-surface p-5 shadow-card space-y-4"
+                className="scroll-mt-[calc(var(--student-header-height,72px)+12px)] rounded-panel border border-border bg-surface p-5 shadow-card space-y-4"
               >
                 <SectionTitle
                   title="Your route"
@@ -524,7 +524,7 @@ export function StudentJourneyView({
               {/* 5. Need Help Footer Section */}
               <section
                 aria-label="Need help"
-                className="rounded-panel border border-border bg-surface p-5 shadow-card space-y-3"
+                className="scroll-mt-[calc(var(--student-header-height,72px)+12px)] rounded-panel border border-border bg-surface p-5 shadow-card space-y-3"
               >
                 <div className="flex items-center gap-2">
                   <HelpCircle

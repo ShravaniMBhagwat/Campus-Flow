@@ -94,24 +94,26 @@ export function DocumentChecklist({
                       onChange={() => onToggleItem?.(key)}
                       className="mt-0.5 h-5 w-5 shrink-0 cursor-pointer rounded border-border-strong accent-brand"
                     />
-                    <span className="min-w-0 flex-1 space-y-0.5">
-                      <span className="flex flex-wrap items-center gap-2">
-                        <span
-                          className={`text-sm leading-snug ${
-                            isChecked
-                              ? "text-muted line-through"
-                              : "font-medium text-ink"
-                          }`}
-                        >
-                          {item.name}
-                        </span>
-                        {item.isConditional && (
-                          <MonoTag variant="neutral">if applicable</MonoTag>
-                        )}
+                    <span className="min-w-0 flex-1 space-y-1 text-left">
+                      <span
+                        className={`block text-sm leading-snug break-words ${
+                          isChecked
+                            ? "text-muted line-through"
+                            : "font-medium text-ink"
+                        }`}
+                      >
+                        {item.name}
                       </span>
-                      {item.note && (
-                        <span className="block text-xs text-muted leading-snug">
-                          {item.note}
+                      {(item.isConditional || item.note) && (
+                        <span className="flex flex-wrap items-center gap-2 text-left">
+                          {item.isConditional && (
+                            <MonoTag variant="neutral">If applicable</MonoTag>
+                          )}
+                          {item.note && (
+                            <span className="text-xs text-muted leading-snug">
+                              {item.note}
+                            </span>
+                          )}
                         </span>
                       )}
                     </span>

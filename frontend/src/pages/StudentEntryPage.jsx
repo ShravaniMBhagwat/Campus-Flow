@@ -61,8 +61,10 @@ export default function StudentEntryPage() {
   const [submitting, setSubmitting] = useState(false);
   const [shaking, setShaking] = useState(false);
   const [lockedUntilMs, setLockedUntilMs] = useState(null);
-  const [sessionNotice, setSessionNotice] = useState(
-    () => location.state?.sessionMessage || "",
+  const [sessionNotice, setSessionNotice] = useState(() =>
+    location.state?.fromUnauthorized
+      ? "Your session has expired. Please enter your details again."
+      : "",
   );
 
   const capInputRef = useRef(null);
@@ -70,6 +72,12 @@ export default function StudentEntryPage() {
   const shakeTimerRef = useRef(null);
 
   useEffect(() => () => clearTimeout(shakeTimerRef.current), []);
+
+  useEffect(() => {
+    if (location.state?.fromUnauthorized) {
+      navigate(location.pathname, { replace: true, state: null });
+    }
+  }, [location.pathname, location.state, navigate]);
 
   function triggerShake() {
     clearTimeout(shakeTimerRef.current);
@@ -163,7 +171,7 @@ export default function StudentEntryPage() {
   }
 
   return (
-    <StudentLayout containerClass="max-w-[420px]" compactBrand>
+    <StudentLayout containerClass="max-w-[420px]" hideBrand>
       <div className="space-y-5">
         <div
           className={`rounded-panel border border-border border-t-[3px] border-t-brand bg-surface p-5 sm:p-6 shadow-card space-y-5 ${
@@ -177,9 +185,8 @@ export default function StudentEntryPage() {
               stops={ENTRY_ROUTE_STOPS}
               orientation="horizontal"
               compact
-              stagger
               animateDraw
-              drawDurationMs={800}
+              drawDurationMs={450}
               ariaLabel="Ten campus admission steps"
             />
           </div>
@@ -195,7 +202,9 @@ export default function StudentEntryPage() {
           </div>
 
           {sessionNotice && !formError && (
-            <Alert variant="info">{sessionNotice}</Alert>
+            <Alert variant="info" onDismiss={() => setSessionNotice("")}>
+              {sessionNotice}
+            </Alert>
           )}
 
           {formError && <Alert variant="error">{formError}</Alert>}

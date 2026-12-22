@@ -173,8 +173,7 @@ export function useStudentJourney() {
       navigate("/", {
         replace: true,
         state: {
-          sessionMessage:
-            "Your session has expired. Please enter your details again.",
+          fromUnauthorized: true,
         },
       });
     }

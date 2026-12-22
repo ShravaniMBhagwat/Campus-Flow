@@ -1,4 +1,4 @@
-import { AlertCircle, Info } from "lucide-react";
+import { AlertCircle, Info, X } from "lucide-react";
 
 const ALERT_VARIANTS = {
   info: {
@@ -13,7 +13,13 @@ const ALERT_VARIANTS = {
   },
 };
 
-export function Alert({ variant = "info", title, children, className = "" }) {
+export function Alert({
+  variant = "info",
+  title,
+  children,
+  onDismiss = null,
+  className = "",
+}) {
   const config = ALERT_VARIANTS[variant] || ALERT_VARIANTS.info;
   const Icon = config.icon;
 
@@ -35,6 +41,16 @@ export function Alert({ variant = "info", title, children, className = "" }) {
           <div className={`${title ? "mt-0.5" : ""} text-ink`}>{children}</div>
         )}
       </div>
+      {onDismiss && (
+        <button
+          type="button"
+          onClick={onDismiss}
+          aria-label="Dismiss message"
+          className="inline-flex min-h-[44px] min-w-[44px] -my-2 -mr-2 shrink-0 items-center justify-center rounded-control text-muted hover:bg-surface/60 hover:text-ink transition-colors duration-150 cursor-pointer"
+        >
+          <X size={16} strokeWidth={1.75} aria-hidden="true" />
+        </button>
+      )}
     </div>
   );
 }
