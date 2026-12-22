@@ -28,6 +28,11 @@ enum ActivityAction {
   CATEGORY_CHANGED
 }
 
+enum DocumentKind {
+  ADMISSION
+  SCHOLARSHIP
+}
+
 model Department {
   id               Int               @id @default(autoincrement())
   name             String            @unique
@@ -45,6 +50,8 @@ model Stage {
   defaultLocation      String?
   instructions         String?
   isDepartmentSpecific Boolean         @default(false)
+  requiresReference    Boolean         @default(false)
+  referenceLabel       String?
   stageLocations       StageLocation[]
   staffStages          StaffStage[]
   journeyStages        JourneyStage[]
@@ -92,10 +99,38 @@ model StaffStage {
 }
 
 model AdmissionCategory {
-  id       Int               @id @default(autoincrement())
-  name     String            @unique
-  students AdmittedStudent[]
-  journeys Journey[]
+  id        Int                @id @default(autoincrement())
+  name      String             @unique
+  students  AdmittedStudent[]
+  journeys  Journey[]
+  documents CategoryDocument[]
+}
+
+model DocumentItem {
+  id            Int                @id @default(autoincrement())
+  name          String
+  kind          DocumentKind
+  appliesToAll  Boolean            @default(false)
+  isConditional Boolean            @default(false)
+  note          String?
+  sortOrder     Int
+  isActive      Boolean            @default(true)
+  categories    CategoryDocument[]
+
+  @@unique([name, kind])
+  @@index([kind, isActive, sortOrder])
+}
+
+model CategoryDocument {
+  categoryId            Int
+  documentId            Int
+  isConditionalOverride Boolean?
+  noteOverride          String?
+  category              AdmissionCategory @relation(fields: [categoryId], references: [id], onDelete: Cascade)
+  document              DocumentItem      @relation(fields: [documentId], references: [id], onDelete: Cascade)
+
+  @@id([categoryId, documentId])
+  @@index([documentId])
 }
 
 model AdmittedStudent {
@@ -137,15 +172,17 @@ model Journey {
 }
 
 model JourneyStage {
-  id            Int                @id @default(autoincrement())
-  journeyId     Int
-  journey       Journey            @relation(fields: [journeyId], references: [id], onDelete: Cascade)
-  stageId       Int
-  stage         Stage              @relation(fields: [stageId], references: [id], onDelete: Restrict)
-  status        JourneyStageStatus @default(LOCKED)
-  completedById Int?
-  completedBy   User?              @relation("CompletedByStaff", fields: [completedById], references: [id], onDelete: SetNull)
-  completedAt   DateTime?          @db.Timestamptz
+  id              Int                @id @default(autoincrement())
+  journeyId       Int
+  journey         Journey            @relation(fields: [journeyId], references: [id], onDelete: Cascade)
+  stageId         Int
+  stage           Stage              @relation(fields: [stageId], references: [id], onDelete: Restrict)
+  status          JourneyStageStatus @default(LOCKED)
+  referenceNumber String?
+  becamePendingAt DateTime?          @db.Timestamptz
+  completedById   Int?
+  completedBy     User?              @relation("CompletedByStaff", fields: [completedById], references: [id], onDelete: SetNull)
+  completedAt     DateTime?          @db.Timestamptz
 
   @@unique([journeyId, stageId])
   @@index([stageId])
@@ -157,22 +194,25 @@ model JourneyStage {
 // Enforced by application convention here; DB-level enforcement can be added later
 // via a BEFORE UPDATE OR DELETE trigger or revoking UPDATE/DELETE grants from the app role.
 model ActivityLog {
-  id            Int            @id @default(autoincrement())
-  journeyId     Int
-  journey       Journey        @relation(fields: [journeyId], references: [id], onDelete: Restrict)
-  stageId       Int?
-  stage         Stage?         @relation(fields: [stageId], references: [id], onDelete: SetNull)
-  action        ActivityAction
-  previousValue String?
-  newValue      String
-  reason        String?
-  performedById Int
-  performedBy   User           @relation("PerformedByUser", fields: [performedById], references: [id], onDelete: Restrict)
-  createdAt     DateTime       @default(now()) @db.Timestamptz
+  id                Int            @id @default(autoincrement())
+  journeyId         Int
+  journey           Journey        @relation(fields: [journeyId], references: [id], onDelete: Restrict)
+  stageId           Int?
+  stage             Stage?         @relation(fields: [stageId], references: [id], onDelete: SetNull)
+  action            ActivityAction
+  previousValue     String?
+  newValue          String
+  reason            String?
+  correctionEventId String?
+  referenceNumber   String?
+  performedById     Int
+  performedBy       User           @relation("PerformedByUser", fields: [performedById], references: [id], onDelete: Restrict)
+  createdAt         DateTime       @default(now()) @db.Timestamptz
 
   @@index([journeyId, createdAt])
   @@index([stageId])
   @@index([performedById])
+  @@index([correctionEventId])
 }
 
 model Setting {

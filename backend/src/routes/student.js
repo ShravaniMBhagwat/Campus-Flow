@@ -4,6 +4,7 @@ import { rateLimit } from "express-rate-limit";
 import { z } from "zod";
 import { env } from "../config/env.js";
 import { signStudentToken } from "../lib/jwt.js";
+import { getChecklistsForCategory, isCategoryConfirmed } from "../lib/checklists.js";
 import { prisma } from "../lib/prisma.js";
 import { authenticateStudent } from "../middleware/authenticateStudent.js";
 
@@ -104,11 +105,13 @@ async function findOrCreateStudentJourney(student) {
         select: { id: true, trackingId: true },
       });
 
+      const now = new Date();
       await tx.journeyStage.createMany({
         data: stages.map((stage) => ({
           journeyId: journey.id,
           stageId: stage.id,
           status: stage.order === 1 ? "PENDING" : "LOCKED",
+          becamePendingAt: stage.order === 1 ? now : null,
         })),
       });
 
@@ -225,7 +228,7 @@ router.get("/journey", authenticateStudent, async (req, res, next) => {
     const { admittedStudent } = journey;
 
     const needsSettingFallback = !admittedStudent.department.coordinatorPhone;
-    const [deptLocations, coordinatorSetting] = await Promise.all([
+    const [deptLocations, coordinatorSetting, documents] = await Promise.all([
       prisma.stageLocation.findMany({
         where: { departmentId: admittedStudent.departmentId },
         select: { stageId: true, text: true },
@@ -236,6 +239,7 @@ router.get("/journey", authenticateStudent, async (req, res, next) => {
             select: { value: true },
           })
         : Promise.resolve(null),
+      getChecklistsForCategory(journey.categoryId),
     ]);
 
     const locationByStageId = new Map(
@@ -258,14 +262,23 @@ router.get("/journey", authenticateStudent, async (req, res, next) => {
         ? null
         : (stages.find((s) => s.status === "PENDING")?.order ?? null);
 
+    const categoryName = journey.category?.name ?? null;
+    const categoryConfirmed = isCategoryConfirmed(
+      journey.categoryId,
+      journey.journeyStages,
+    );
+
     return res.json({
       trackingId: journey.trackingId,
       student: {
         name: admittedStudent.name,
         course: admittedStudent.course,
         departmentName: admittedStudent.department.name,
-        categoryName: journey.category?.name ?? null,
+        categoryName,
       },
+      categoryName,
+      categoryConfirmed,
+      documents,
       status: journey.status,
       currentStageOrder,
       stages,

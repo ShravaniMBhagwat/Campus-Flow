@@ -56,6 +56,7 @@ export async function authenticateStudent(req, res, next) {
       select: {
         trackingId: true,
         status: true,
+        categoryId: true,
         category: { select: { name: true } },
         admittedStudent: {
           select: {

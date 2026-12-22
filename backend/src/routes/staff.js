@@ -1,0 +1,759 @@
+import crypto from "node:crypto";
+import { Router } from "express";
+import { z } from "zod";
+import { prisma } from "../lib/prisma.js";
+import {
+  getChecklistsForCategory,
+  isCategoryConfirmed,
+  sortCategoriesOpenFirst,
+} from "../lib/checklists.js";
+import { authenticate } from "../middleware/authenticate.js";
+import { requireRole } from "../middleware/requireRole.js";
+import { requireStageAccess } from "../middleware/requireStageAccess.js";
+
+const router = Router();
+
+// Never cache operational student/queue responses on shared counter browsers.
+router.use((req, res, next) => {
+  res.set("Cache-Control", "no-store");
+  next();
+});
+
+class HttpError extends Error {
+  constructor(statusCode, code, message) {
+    super(message);
+    this.statusCode = statusCode;
+    this.code = code;
+  }
+}
+
+function sendError(res, status, code, message) {
+  return res.status(status).json({
+    error: { code, message },
+  });
+}
+
+const listQuerySchema = z.object({
+  tab: z.enum(["waiting", "completed"]).default("waiting"),
+  search: z.string().optional().default(""),
+  departmentId: z.preprocess(
+    (val) => (val === undefined || val === "" ? undefined : val),
+    z.coerce.number().int().positive().optional(),
+  ),
+  sort: z.enum(["oldest", "newest", "trackingId"]).optional(),
+  page: z.preprocess(
+    (val) => (val === undefined || val === "" ? 1 : val),
+    z.coerce.number().int().min(1),
+  ),
+  pageSize: z.preprocess(
+    (val) => (val === undefined || val === "" ? 10 : val),
+    z.coerce.number().int().min(1).max(50),
+  ),
+});
+
+const referenceRegex = /^[A-Za-z0-9/._-]+$/;
+
+const categoryPatchSchema = z.object({
+  categoryId: z.coerce.number().int().positive(),
+});
+
+// 1. Assigned stages for the authenticated staff member
+router.get("/stages", authenticate, requireRole("STAFF"), async (req, res, next) => {
+  try {
+    const assignments = await prisma.staffStage.findMany({
+      where: { userId: req.user.id },
+      orderBy: { stage: { order: "asc" } },
+      select: {
+        stage: {
+          select: {
+            id: true,
+            order: true,
+            name: true,
+            requiresReference: true,
+            referenceLabel: true,
+          },
+        },
+      },
+    });
+
+    return res.json({
+      stages: assignments.map((entry) => entry.stage),
+    });
+  } catch (err) {
+    return next(err);
+  }
+});
+
+// 1b. List departments ordered alphabetically for queue filtering
+router.get(
+  "/departments",
+  authenticate,
+  requireRole("STAFF"),
+  async (req, res, next) => {
+    try {
+      const departments = await prisma.department.findMany({
+        orderBy: { name: "asc" },
+        select: { id: true, name: true },
+      });
+      return res.json({ departments });
+    } catch (err) {
+      return next(err);
+    }
+  },
+);
+
+// 2. Paginated waiting / completed queue for an assigned stage (no PII in list)
+router.get(
+  "/stages/:stageId/students",
+  authenticate,
+  requireStageAccess("stageId"),
+  async (req, res, next) => {
+    const parsed = listQuerySchema.safeParse(req.query);
+    if (!parsed.success) {
+      return sendError(res, 400, "INVALID_QUERY", "Invalid queue filter or pagination parameters");
+    }
+
+    const stageId = Number(req.params.stageId);
+    const { tab, search, departmentId, sort, page, pageSize } = parsed.data;
+    const trimmedSearch = search.trim();
+    const targetStatus = tab === "waiting" ? "PENDING" : "COMPLETED";
+    const resolvedSort = sort || (tab === "waiting" ? "oldest" : "newest");
+
+    const journeyFilter = {};
+    if (departmentId) {
+      journeyFilter.admittedStudent = { departmentId };
+    }
+    if (trimmedSearch) {
+      // Search matches Tracking ID only so CAP numbers and mobile numbers cannot be probed from lists.
+      journeyFilter.trackingId = { contains: trimmedSearch, mode: "insensitive" };
+    }
+
+    const listWhere = {
+      stageId,
+      status: targetStatus,
+      ...(Object.keys(journeyFilter).length > 0 ? { journey: journeyFilter } : {}),
+    };
+
+    // Always append { id: "asc" } as a deterministic tie-breaker so pagination never skips/repeats rows.
+    let orderBy;
+    if (resolvedSort === "trackingId") {
+      orderBy = [{ journey: { trackingId: "asc" } }, { id: "asc" }];
+    } else if (tab === "waiting") {
+      const dir = resolvedSort === "newest" ? "desc" : "asc";
+      orderBy = [{ becamePendingAt: dir }, { id: "asc" }];
+    } else {
+      const dir = resolvedSort === "oldest" ? "asc" : "desc";
+      orderBy = [{ completedAt: dir }, { id: "asc" }];
+    }
+
+    try {
+      const [items, total, waitingCount, completedCount] = await Promise.all([
+        prisma.journeyStage.findMany({
+          where: listWhere,
+          orderBy,
+          skip: (page - 1) * pageSize,
+          take: pageSize,
+          select: {
+            status: true,
+            becamePendingAt: true,
+            completedAt: true,
+            journey: {
+              select: {
+                trackingId: true,
+                admittedStudent: {
+                  select: {
+                    name: true,
+                    department: { select: { name: true } },
+                  },
+                },
+              },
+            },
+          },
+        }),
+        prisma.journeyStage.count({ where: listWhere }),
+        prisma.journeyStage.count({ where: { stageId, status: "PENDING" } }),
+        prisma.journeyStage.count({ where: { stageId, status: "COMPLETED" } }),
+      ]);
+
+      const rows = items.map((item) => {
+        const base = {
+          trackingId: item.journey.trackingId,
+          studentName: item.journey.admittedStudent.name,
+          departmentName: item.journey.admittedStudent.department.name,
+          status: item.status,
+        };
+        if (tab === "waiting") {
+          return { ...base, waitingSince: item.becamePendingAt };
+        }
+        return { ...base, completedAt: item.completedAt };
+      });
+
+      return res.json({
+        rows,
+        total,
+        counts: {
+          waiting: waitingCount,
+          completed: completedCount,
+        },
+      });
+    } catch (err) {
+      return next(err);
+    }
+  },
+);
+
+// 3. Full student detail + timeline + history (scoped to journeys reaching staff's stage)
+router.get(
+  "/journeys/:trackingId",
+  authenticate,
+  requireRole("STAFF"),
+  async (req, res, next) => {
+    const trackingId = String(req.params.trackingId || "").trim().toUpperCase();
+    if (!trackingId) {
+      return sendError(res, 400, "INVALID_TRACKING_ID", "Valid tracking ID is required");
+    }
+
+    try {
+      const journey = await prisma.journey.findUnique({
+        where: { trackingId },
+        select: {
+          trackingId: true,
+          status: true,
+          category: { select: { id: true, name: true } },
+          admittedStudent: {
+            select: {
+              name: true,
+              course: true,
+              capNumber: true,
+              admissionRound: true,
+              mobile: true,
+              email: true,
+              department: { select: { id: true, name: true } },
+            },
+          },
+          journeyStages: {
+            orderBy: { stage: { order: "asc" } },
+            select: {
+              stageId: true,
+              status: true,
+              completedAt: true,
+              referenceNumber: true,
+              completedBy: { select: { name: true } },
+              stage: { select: { order: true, name: true } },
+            },
+          },
+          activityLogs: {
+            orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+            select: {
+              createdAt: true,
+              action: true,
+              previousValue: true,
+              newValue: true,
+              reason: true,
+              referenceNumber: true,
+              correctionEventId: true,
+              stage: { select: { order: true } },
+              performedBy: { select: { name: true } },
+            },
+          },
+        },
+      });
+
+      if (!journey) {
+        return sendError(res, 404, "JOURNEY_NOT_FOUND", "Journey not found");
+      }
+
+      const assignedIds = req.user.stageIds || [];
+      const hasAccess = journey.journeyStages.some(
+        (js) =>
+          assignedIds.includes(js.stageId) &&
+          (js.status === "PENDING" || js.status === "COMPLETED"),
+      );
+
+      if (!hasAccess) {
+        return sendError(
+          res,
+          403,
+          "NOT_ASSIGNED",
+          "You can only inspect journeys that have reached your assigned stage",
+        );
+      }
+
+      const categoryId = journey.category?.id ?? null;
+      const categoryName = journey.category?.name ?? null;
+      const categoryConfirmed = isCategoryConfirmed(
+        categoryId,
+        journey.journeyStages,
+      );
+      const documents = await getChecklistsForCategory(categoryId);
+
+      return res.json({
+        trackingId: journey.trackingId,
+        name: journey.admittedStudent.name,
+        course: journey.admittedStudent.course,
+        department: journey.admittedStudent.department.name,
+        category: categoryName,
+        categoryName,
+        categoryConfirmed,
+        documents,
+        capNumber: journey.admittedStudent.capNumber,
+        admissionRound: journey.admittedStudent.admissionRound,
+        mobile: journey.admittedStudent.mobile,
+        email: journey.admittedStudent.email,
+        status: journey.status,
+        stages: journey.journeyStages.map((js) => ({
+          order: js.stage.order,
+          name: js.stage.name,
+          status: js.status,
+          completedAt: js.completedAt,
+          completedByName: js.completedBy?.name ?? null,
+          referenceNumber: js.referenceNumber,
+        })),
+        history: journey.activityLogs.map((log) => ({
+          time: log.createdAt,
+          staffName: log.performedBy.name,
+          action: log.action,
+          stageOrder: log.stage?.order ?? null,
+          previousValue: log.previousValue,
+          newValue: log.newValue,
+          reason: log.reason,
+          referenceNumber: log.referenceNumber,
+          correctionEventId: log.correctionEventId,
+        })),
+      });
+    } catch (err) {
+      return next(err);
+    }
+  },
+);
+
+// 4. Complete an active PENDING stage atomically and unlock the next stage
+router.post(
+  "/journeys/:trackingId/stages/:stageId/complete",
+  authenticate,
+  requireStageAccess("stageId"),
+  async (req, res, next) => {
+    const trackingId = String(req.params.trackingId || "").trim().toUpperCase();
+    const stageId = Number(req.params.stageId);
+
+    try {
+      const [stage, journey] = await Promise.all([
+        prisma.stage.findUnique({
+          where: { id: stageId },
+          select: { id: true, order: true, name: true, requiresReference: true },
+        }),
+        prisma.journey.findUnique({
+          where: { trackingId },
+          select: { id: true, trackingId: true },
+        }),
+      ]);
+
+      if (!stage) {
+        return sendError(res, 404, "STAGE_NOT_FOUND", "Stage not found");
+      }
+      if (!journey) {
+        return sendError(res, 404, "JOURNEY_NOT_FOUND", "Journey not found");
+      }
+
+      let cleanReference = null;
+      if (stage.requiresReference) {
+        const rawRef = req.body?.referenceNumber;
+        if (typeof rawRef !== "string" || rawRef.trim().length === 0) {
+          return sendError(
+            res,
+            400,
+            "REFERENCE_REQUIRED",
+            "Reference number is required for this stage",
+          );
+        }
+        const trimmedRef = rawRef.trim();
+        if (
+          trimmedRef.length < 3 ||
+          trimmedRef.length > 40 ||
+          !referenceRegex.test(trimmedRef)
+        ) {
+          return sendError(
+            res,
+            400,
+            "REFERENCE_INVALID",
+            "Reference number must be 3 to 40 characters using letters, digits, /, ., _, or -",
+          );
+        }
+        cleanReference = trimmedRef;
+      }
+
+      const result = await prisma.$transaction(async (tx) => {
+        if (stage.order > 1) {
+          const prevStage = await tx.journeyStage.findFirst({
+            where: {
+              journeyId: journey.id,
+              stage: { order: stage.order - 1 },
+            },
+            select: { status: true },
+          });
+
+          if (!prevStage || prevStage.status !== "COMPLETED") {
+            throw new HttpError(
+              409,
+              "PREVIOUS_STAGE_INCOMPLETE",
+              "Previous stage must be completed before completing this stage",
+            );
+          }
+        }
+
+        const now = new Date();
+        // Atomic compare-and-set ensures two concurrent completions can never both succeed.
+        const updated = await tx.journeyStage.updateMany({
+          where: {
+            journeyId: journey.id,
+            stageId: stage.id,
+            status: "PENDING",
+          },
+          data: {
+            status: "COMPLETED",
+            completedById: req.user.id,
+            completedAt: now,
+            referenceNumber: cleanReference,
+          },
+        });
+
+        if (updated.count === 0) {
+          throw new HttpError(
+            409,
+            "STAGE_NOT_PENDING",
+            "This stage is no longer pending completion",
+          );
+        }
+
+        await tx.journeyStage.updateMany({
+          where: {
+            journeyId: journey.id,
+            stage: { order: stage.order + 1 },
+            status: "LOCKED",
+          },
+          data: {
+            status: "PENDING",
+            becamePendingAt: now,
+          },
+        });
+
+        const remainingIncomplete = await tx.journeyStage.count({
+          where: {
+            journeyId: journey.id,
+            status: { not: "COMPLETED" },
+          },
+        });
+
+        const journeyCompleted = remainingIncomplete === 0;
+        if (journeyCompleted) {
+          await tx.journey.update({
+            where: { id: journey.id },
+            data: { status: "COMPLETED", completedAt: now },
+          });
+        }
+
+        await tx.activityLog.create({
+          data: {
+            journeyId: journey.id,
+            stageId: stage.id,
+            action: "STAGE_COMPLETED",
+            previousValue: "PENDING",
+            newValue: "COMPLETED",
+            referenceNumber: cleanReference,
+            performedById: req.user.id,
+          },
+        });
+
+        return {
+          trackingId: journey.trackingId,
+          stageOrder: stage.order,
+          status: "COMPLETED",
+          referenceNumber: cleanReference,
+          journeyCompleted,
+        };
+      });
+
+      return res.json(result);
+    } catch (err) {
+      return next(err);
+    }
+  },
+);
+
+// 5. Correct a completed stage and cascade locks to all later stages
+router.post(
+  "/journeys/:trackingId/stages/:stageId/correct",
+  authenticate,
+  requireStageAccess("stageId"),
+  async (req, res, next) => {
+    const trackingId = String(req.params.trackingId || "").trim().toUpperCase();
+    const stageId = Number(req.params.stageId);
+    const rawReason = req.body?.reason;
+
+    if (typeof rawReason !== "string") {
+      return sendError(
+        res,
+        400,
+        "REASON_INVALID",
+        "Correction reason must be 10 to 500 characters",
+      );
+    }
+    const reason = rawReason.trim();
+    if (reason.length < 10 || reason.length > 500) {
+      return sendError(
+        res,
+        400,
+        "REASON_INVALID",
+        "Correction reason must be 10 to 500 characters",
+      );
+    }
+
+    try {
+      const result = await prisma.$transaction(async (tx) => {
+        const journey = await tx.journey.findUnique({
+          where: { trackingId },
+          select: {
+            id: true,
+            status: true,
+            journeyStages: {
+              orderBy: { stage: { order: "asc" } },
+              select: {
+                id: true,
+                stageId: true,
+                status: true,
+                stage: { select: { order: true } },
+              },
+            },
+          },
+        });
+
+        if (!journey) {
+          throw new HttpError(404, "JOURNEY_NOT_FOUND", "Journey not found");
+        }
+
+        const targetJs = journey.journeyStages.find(
+          (js) => js.stageId === stageId,
+        );
+        if (!targetJs) {
+          throw new HttpError(404, "STAGE_NOT_FOUND", "Stage not found");
+        }
+
+        const now = new Date();
+        // Atomic compare-and-set prevents racing double-corrections from logging duplicate events.
+        const targetUpdated = await tx.journeyStage.updateMany({
+          where: { id: targetJs.id, status: "COMPLETED" },
+          data: {
+            status: "PENDING",
+            completedById: null,
+            completedAt: null,
+            referenceNumber: null,
+            becamePendingAt: now,
+          },
+        });
+
+        if (targetUpdated.count === 0) {
+          throw new HttpError(
+            409,
+            "STAGE_NOT_COMPLETED",
+            "Only a completed stage can be corrected",
+          );
+        }
+
+        const laterStages = journey.journeyStages.filter(
+          (js) => js.stage.order > targetJs.stage.order,
+        );
+        const changedLaterStages = laterStages.filter(
+          (js) => js.status !== "LOCKED",
+        );
+
+        if (laterStages.length > 0) {
+          await tx.journeyStage.updateMany({
+            where: {
+              id: { in: laterStages.map((js) => js.id) },
+            },
+            data: {
+              status: "LOCKED",
+              completedById: null,
+              completedAt: null,
+              referenceNumber: null,
+              becamePendingAt: null,
+            },
+          });
+        }
+
+        if (journey.status === "COMPLETED") {
+          await tx.journey.update({
+            where: { id: journey.id },
+            data: { status: "IN_PROGRESS", completedAt: null },
+          });
+        }
+
+        const correctionEventId = crypto.randomUUID();
+        const logsToCreate = [
+          {
+            journeyId: journey.id,
+            stageId: targetJs.stageId,
+            action: "STAGE_RESET",
+            previousValue: "COMPLETED",
+            newValue: "PENDING",
+            reason,
+            correctionEventId,
+            performedById: req.user.id,
+          },
+          ...changedLaterStages.map((later) => ({
+            journeyId: journey.id,
+            stageId: later.stageId,
+            action: "STAGE_RESET",
+            previousValue: later.status,
+            newValue: "LOCKED",
+            reason,
+            correctionEventId,
+            performedById: req.user.id,
+          })),
+        ];
+
+        await tx.activityLog.createMany({ data: logsToCreate });
+
+        return {
+          correctionEventId,
+          resetStage: targetJs.stage.order,
+          lockedStageOrders: laterStages.map((s) => s.stage.order),
+        };
+      });
+
+      return res.json(result);
+    } catch (err) {
+      return next(err);
+    }
+  },
+);
+
+// 6a. List available admission categories
+router.get(
+  "/categories",
+  authenticate,
+  requireRole("STAFF"),
+  async (req, res, next) => {
+    try {
+      const categories = await prisma.admissionCategory.findMany({
+        orderBy: { id: "asc" },
+        select: { id: true, name: true },
+      });
+      return res.json({ categories: sortCategoriesOpenFirst(categories) });
+    } catch (err) {
+      return next(err);
+    }
+  },
+);
+
+// 6b. Confirm or update category (Reception step 1 or Original Documents step 3 only)
+router.patch(
+  "/journeys/:trackingId/category",
+  authenticate,
+  requireRole("STAFF"),
+  async (req, res, next) => {
+    const parsed = categoryPatchSchema.safeParse(req.body ?? {});
+    if (!parsed.success) {
+      return sendError(
+        res,
+        400,
+        "VALIDATION_ERROR",
+        "Valid numeric categoryId is required",
+      );
+    }
+
+    const trackingId = String(req.params.trackingId || "").trim().toUpperCase();
+    const { categoryId } = parsed.data;
+
+    try {
+      const allowedAssignment = await prisma.staffStage.findFirst({
+        where: {
+          userId: req.user.id,
+          stage: { order: { in: [1, 3] } },
+        },
+        select: { stageId: true },
+      });
+
+      if (!allowedAssignment) {
+        return sendError(
+          res,
+          403,
+          "NOT_ASSIGNED",
+          "Only staff assigned to Step 1 or Step 3 can update admission category",
+        );
+      }
+
+      const [journey, nextCategory] = await Promise.all([
+        prisma.journey.findUnique({
+          where: { trackingId },
+          select: {
+            id: true,
+            trackingId: true,
+            status: true,
+            categoryId: true,
+            category: { select: { name: true } },
+          },
+        }),
+        prisma.admissionCategory.findUnique({
+          where: { id: categoryId },
+          select: { id: true, name: true },
+        }),
+      ]);
+
+      if (!journey) {
+        return sendError(res, 404, "JOURNEY_NOT_FOUND", "Journey not found");
+      }
+      if (journey.status !== "IN_PROGRESS") {
+        return sendError(
+          res,
+          409,
+          "JOURNEY_NOT_IN_PROGRESS",
+          "Category can only be changed while the journey is in progress",
+        );
+      }
+      if (!nextCategory) {
+        return sendError(
+          res,
+          404,
+          "CATEGORY_NOT_FOUND",
+          "Admission category not found",
+        );
+      }
+
+      if (journey.categoryId === nextCategory.id) {
+        return res.json({
+          trackingId: journey.trackingId,
+          category: { id: nextCategory.id, name: nextCategory.name },
+          changed: false,
+        });
+      }
+
+      await prisma.$transaction([
+        prisma.journey.update({
+          where: { id: journey.id },
+          data: { categoryId: nextCategory.id },
+        }),
+        prisma.activityLog.create({
+          data: {
+            journeyId: journey.id,
+            stageId: allowedAssignment.stageId,
+            action: "CATEGORY_CHANGED",
+            previousValue: journey.category?.name ?? null,
+            newValue: nextCategory.name,
+            performedById: req.user.id,
+          },
+        }),
+      ]);
+
+      return res.json({
+        trackingId: journey.trackingId,
+        category: { id: nextCategory.id, name: nextCategory.name },
+        changed: true,
+      });
+    } catch (err) {
+      return next(err);
+    }
+  },
+);
+
+export default router;
