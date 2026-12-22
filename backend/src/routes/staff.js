@@ -8,6 +8,7 @@ import {
   sortCategoriesOpenFirst,
 } from "../lib/checklists.js";
 import { authenticate } from "../middleware/authenticate.js";
+import { staffRateLimiter } from "../middleware/rateLimiters.js";
 import { requireRole } from "../middleware/requireRole.js";
 import { requireStageAccess } from "../middleware/requireStageAccess.js";
 
@@ -18,6 +19,7 @@ router.use((req, res, next) => {
   res.set("Cache-Control", "no-store");
   next();
 });
+router.use(authenticate, staffRateLimiter);
 
 class HttpError extends Error {
   constructor(statusCode, code, message) {
@@ -58,7 +60,7 @@ const categoryPatchSchema = z.object({
 });
 
 // 1. Assigned stages for the authenticated staff member
-router.get("/stages", authenticate, requireRole("STAFF"), async (req, res, next) => {
+router.get("/stages", requireRole("STAFF"), async (req, res, next) => {
   try {
     const assignments = await prisma.staffStage.findMany({
       where: { userId: req.user.id },
@@ -87,7 +89,6 @@ router.get("/stages", authenticate, requireRole("STAFF"), async (req, res, next)
 // 1b. List departments ordered alphabetically for queue filtering
 router.get(
   "/departments",
-  authenticate,
   requireRole("STAFF"),
   async (req, res, next) => {
     try {
@@ -105,7 +106,6 @@ router.get(
 // 2. Paginated waiting / completed queue for an assigned stage (no PII in list)
 router.get(
   "/stages/:stageId/students",
-  authenticate,
   requireStageAccess("stageId"),
   async (req, res, next) => {
     const parsed = listQuerySchema.safeParse(req.query);
@@ -205,7 +205,6 @@ router.get(
 // 3. Full student detail + timeline + history (scoped to journeys reaching staff's stage)
 router.get(
   "/journeys/:trackingId",
-  authenticate,
   requireRole("STAFF"),
   async (req, res, next) => {
     const trackingId = String(req.params.trackingId || "").trim().toUpperCase();
@@ -330,7 +329,6 @@ router.get(
 // 4. Complete an active PENDING stage atomically and unlock the next stage
 router.post(
   "/journeys/:trackingId/stages/:stageId/complete",
-  authenticate,
   requireStageAccess("stageId"),
   async (req, res, next) => {
     const trackingId = String(req.params.trackingId || "").trim().toUpperCase();
@@ -483,7 +481,6 @@ router.post(
 // 5. Correct a completed stage and cascade locks to all later stages
 router.post(
   "/journeys/:trackingId/stages/:stageId/correct",
-  authenticate,
   requireStageAccess("stageId"),
   async (req, res, next) => {
     const trackingId = String(req.params.trackingId || "").trim().toUpperCase();
@@ -631,7 +628,6 @@ router.post(
 // 6a. List available admission categories
 router.get(
   "/categories",
-  authenticate,
   requireRole("STAFF"),
   async (req, res, next) => {
     try {
@@ -650,7 +646,6 @@ router.get(
 // 6b. Confirm or update category (Reception step 1 or Original Documents step 3 only)
 router.patch(
   "/journeys/:trackingId/category",
-  authenticate,
   requireRole("STAFF"),
   async (req, res, next) => {
     const parsed = categoryPatchSchema.safeParse(req.body ?? {});

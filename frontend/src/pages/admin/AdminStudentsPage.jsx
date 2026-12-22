@@ -1,10 +1,24 @@
 import { AdminStudentsView } from "../../components/admin/AdminStudentsView.jsx";
+import { useToast } from "../../components/ui/Toast.jsx";
 import { useAdminStudents } from "../../hooks/useAdminStudents.js";
 import { useDocumentTitle } from "../../hooks/useDocumentTitle.js";
 
 export default function AdminStudentsPage() {
   useDocumentTitle("Students");
+  const { showToast } = useToast();
   const students = useAdminStudents();
+
+  async function handleUnlockStudent(row) {
+    const res = await students.unlockStudent(row.studentId);
+    if (res.ok) {
+      showToast({
+        variant: "success",
+        title: "Student unlocked",
+        message: `${row.name} can enter CAP details again.`,
+      });
+    }
+    return res;
+  }
 
   return (
     <AdminStudentsView
@@ -41,6 +55,8 @@ export default function AdminStudentsPage() {
       onOpenJourney={students.openJourney}
       onCloseJourney={students.closeJourney}
       onRetryDetail={students.retryDetail}
+      unlocking={students.unlocking}
+      onUnlockStudent={handleUnlockStudent}
     />
   );
 }

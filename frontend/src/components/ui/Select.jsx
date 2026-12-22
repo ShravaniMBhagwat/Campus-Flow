@@ -79,9 +79,9 @@ export function Select({
 
         <div
           aria-hidden="true"
-          className={`flex h-[44px] w-full min-w-0 items-center justify-between gap-2 rounded-control border bg-surface px-3 text-sm text-ink transition-colors duration-150 peer-focus-visible:border-brand peer-focus-visible:outline-2 peer-focus-visible:outline-brand peer-focus-visible:outline-offset-2 peer-disabled:bg-surface-subtle peer-disabled:opacity-65 ${
+          className={`flex h-[44px] w-full min-w-0 items-center justify-between gap-2 rounded-control border bg-surface px-3 text-sm text-ink transition-colors duration-150 peer-focus-visible:border-brand peer-focus-visible:outline-2 peer-focus-visible:outline-brand peer-focus-visible:outline-offset-2 peer-focus-visible:shadow-[0_0_0_3px_rgb(21_83_166/0.25)] peer-disabled:bg-surface-subtle peer-disabled:opacity-65 ${
             error
-              ? "border-bar-danger peer-focus-visible:outline-bar-danger"
+              ? "border-bar-danger peer-focus-visible:border-bar-danger peer-focus-visible:outline-bar-danger peer-focus-visible:shadow-[0_0_0_3px_rgb(217_56_43/0.25)]"
               : "border-border-strong"
           }`}
         >

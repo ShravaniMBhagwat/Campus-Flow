@@ -7,6 +7,7 @@ import {
   parseAndValidateStudentImport,
 } from "../lib/studentImport.js";
 import { authenticate } from "../middleware/authenticate.js";
+import { adminImportRateLimiter } from "../middleware/rateLimiters.js";
 import { requireRole } from "../middleware/requireRole.js";
 
 const router = Router();
@@ -15,7 +16,7 @@ router.use((req, res, next) => {
   res.set("Cache-Control", "no-store");
   next();
 });
-router.use(authenticate, requireRole("ADMIN"));
+router.use(authenticate, adminImportRateLimiter, requireRole("ADMIN"));
 
 const upload = multer({
   storage: multer.memoryStorage(),

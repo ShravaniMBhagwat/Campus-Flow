@@ -3,17 +3,92 @@ import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient } from "@prisma/client";
 import bcrypt from "bcrypt";
 
+const args = new Set(process.argv.slice(2));
+const isProdSeed =
+  process.env.NODE_ENV === "production" || args.has("--prod");
+const resetChecklists = args.has("--reset-checklists");
+const seedDummyStudents =
+  args.has("--with-dummy-students") ||
+  (process.env.SEED_DUMMY_STUDENTS !== undefined
+    ? process.env.SEED_DUMMY_STUDENTS === "true"
+    : !isProdSeed);
+
+if (isProdSeed && resetChecklists) {
+  console.error("Error: --reset-checklists is refused in production.");
+  process.exit(1);
+}
+
 if (!process.env.DATABASE_URL) {
   console.error("Error: DATABASE_URL is required in backend/.env");
   process.exit(1);
 }
 
-const seedPassword = process.env.SEED_PASSWORD;
-if (!seedPassword || seedPassword === "replace-with-local-seed-password") {
-  console.error(
-    "Error: Set a real local SEED_PASSWORD in backend/.env before running the seed.",
+const WEAK_SEED_PASSWORDS = new Set([
+  "replace-with-local-seed-password",
+  "replace-with-strong-admin-password",
+  "replace-with-strong-staff-password",
+  "password123",
+  "password1234",
+  "123456789",
+  "123456789012",
+  "admin123456",
+  "changeme123",
+]);
+
+function validateSeedPassword(value, envName, { strict }) {
+  if (!value || value === "replace-with-local-seed-password") {
+    console.error(`Error: Set a real ${envName} before running the seed.`);
+    process.exit(1);
+  }
+  if (Buffer.byteLength(value, "utf8") > 72) {
+    console.error(`Error: ${envName} must not exceed 72 bytes.`);
+    process.exit(1);
+  }
+  if (strict) {
+    if (WEAK_SEED_PASSWORDS.has(value.toLowerCase())) {
+      console.error(`Error: ${envName} is too weak for production.`);
+      process.exit(1);
+    }
+    const hasLower = /[a-z]/.test(value);
+    const hasUpper = /[A-Z]/.test(value);
+    const hasDigit = /\d/.test(value);
+    if (value.length < 12 || !hasLower || !hasUpper || !hasDigit || new Set(value).size < 6) {
+      console.error(
+        `Error: ${envName} in production must be at least 12 characters and include uppercase, lowercase, and a digit.`,
+      );
+      process.exit(1);
+    }
+  }
+  return value;
+}
+
+const adminEmail = String(process.env.SEED_ADMIN_EMAIL || "admin@example.com")
+  .trim()
+  .toLowerCase();
+
+let adminPassword;
+let staffPassword;
+if (isProdSeed) {
+  adminPassword = validateSeedPassword(
+    process.env.SEED_ADMIN_PASSWORD,
+    "SEED_ADMIN_PASSWORD",
+    { strict: true },
   );
-  process.exit(1);
+  staffPassword = validateSeedPassword(
+    process.env.SEED_STAFF_PASSWORD,
+    "SEED_STAFF_PASSWORD",
+    { strict: true },
+  );
+  if (adminPassword === staffPassword) {
+    console.error("Error: SEED_ADMIN_PASSWORD and SEED_STAFF_PASSWORD must be different in production.");
+    process.exit(1);
+  }
+} else {
+  const devSeed = validateSeedPassword(process.env.SEED_PASSWORD, "SEED_PASSWORD", {
+    strict: false,
+  });
+  adminPassword = process.env.SEED_ADMIN_PASSWORD || devSeed;
+  staffPassword = process.env.SEED_STAFF_PASSWORD || devSeed;
 }
 
 const adapter = new PrismaPg({
@@ -359,17 +434,15 @@ const LAST_NAMES = [
 const ROUNDS = ["Dummy Round 1", "Dummy Round 2", "Dummy Round 3"];
 
 async function main() {
-  const passwordHash = await bcrypt.hash(seedPassword, 10);
+  const adminPasswordHash = await bcrypt.hash(adminPassword, 10);
+  const staffPasswordHash = await bcrypt.hash(staffPassword, 10);
 
-  // 1. Departments
+  // 1. Departments (update: {} preserves admin-edited names and coordinator phones)
   const departments = [];
   for (const dept of DEPARTMENTS) {
     const saved = await prisma.department.upsert({
       where: { code: dept.code },
-      update: {
-        name: dept.name,
-        coordinatorPhone: "To be confirmed",
-      },
+      update: {},
       create: {
         name: dept.name,
         code: dept.code,
@@ -379,19 +452,12 @@ async function main() {
     departments.push(saved);
   }
 
-  // 2. Stages
+  // 2. Stages (update: {} preserves admin-edited names, locations, instructions, and reference rules)
   const stages = [];
   for (const stage of STAGES) {
     const saved = await prisma.stage.upsert({
       where: { order: stage.order },
-      update: {
-        name: stage.name,
-        defaultLocation: stage.defaultLocation,
-        instructions: stage.instructions,
-        isDepartmentSpecific: stage.isDepartmentSpecific,
-        requiresReference: stage.requiresReference,
-        referenceLabel: stage.referenceLabel,
-      },
+      update: {},
       create: stage,
     });
     stages.push(saved);
@@ -408,7 +474,7 @@ async function main() {
             departmentId: dept.id,
           },
         },
-        update: { text: "To be confirmed" },
+        update: {},
         create: {
           stageId: stage.id,
           departmentId: dept.id,
@@ -418,125 +484,116 @@ async function main() {
     }
   }
 
-  // 4. Global fallback Setting
+  // 4. Global fallback Setting (never overwrite admin-edited value)
   await prisma.setting.upsert({
     where: { key: "coordinatorPhone" },
-    update: { value: "To be confirmed" },
+    update: {},
     create: { key: "coordinatorPhone", value: "To be confirmed" },
   });
 
-  // 5. Users: 1 ADMIN + 10 STAFF (one per stage)
-  await prisma.user.upsert({
-    where: { email: "admin@example.com" },
-    update: {
-      name: "Dummy Admin",
-      passwordHash,
-      role: "ADMIN",
-      departmentId: null,
-      isActive: true,
-    },
-    create: {
-      name: "Dummy Admin",
-      email: "admin@example.com",
-      passwordHash,
-      role: "ADMIN",
-      departmentId: null,
-      isActive: true,
-    },
+  // 5. Users: 1 ADMIN + 10 STAFF (create-only; never reset passwords/active flags/stages on re-run)
+  const existingAdmin = await prisma.user.findUnique({
+    where: { email: adminEmail },
+    select: { id: true },
   });
+  if (!existingAdmin) {
+    await prisma.user.create({
+      data: {
+        name: isProdSeed ? "Admission Admin" : "Dummy Admin",
+        email: adminEmail,
+        passwordHash: adminPasswordHash,
+        role: "ADMIN",
+        departmentId: null,
+        isActive: true,
+      },
+    });
+  }
 
   for (const stage of stages) {
-    const staffUser = await prisma.user.upsert({
-      where: { email: `staff${stage.order}@example.com` },
-      update: {
-        name: `Dummy Staff Stage ${stage.order}`,
-        passwordHash,
-        role: "STAFF",
-        departmentId: null,
-        isActive: true,
-      },
-      create: {
-        name: `Dummy Staff Stage ${stage.order}`,
-        email: `staff${stage.order}@example.com`,
-        passwordHash,
-        role: "STAFF",
-        departmentId: null,
-        isActive: true,
-      },
+    const staffEmail = `staff${stage.order}@example.com`;
+    const existingStaff = await prisma.user.findUnique({
+      where: { email: staffEmail },
+      select: { id: true },
     });
-
-    await prisma.staffStage.upsert({
-      where: {
-        userId_stageId: {
-          userId: staffUser.id,
+    if (!existingStaff) {
+      const createdStaff = await prisma.user.create({
+        data: {
+          name: isProdSeed ? `Stage ${stage.order} Staff` : `Dummy Staff Stage ${stage.order}`,
+          email: staffEmail,
+          passwordHash: staffPasswordHash,
+          role: "STAFF",
+          departmentId: null,
+          isActive: true,
+        },
+      });
+      await prisma.staffStage.upsert({
+        where: {
+          userId_stageId: {
+            userId: createdStaff.id,
+            stageId: stage.id,
+          },
+        },
+        update: {},
+        create: {
+          userId: createdStaff.id,
           stageId: stage.id,
         },
-      },
-      update: {},
-      create: {
-        userId: staffUser.id,
-        stageId: stage.id,
-      },
-    });
-  }
-
-  // 6. Admission categories (real set, Open first)
-  const categoryByName = new Map();
-  for (const name of CATEGORIES) {
-    const saved = await prisma.admissionCategory.upsert({
-      where: { name },
-      update: {},
-      create: { name },
-    });
-    categoryByName.set(name, saved);
-  }
-
-  // 7. 1,200 dummy students (120 per department) with deterministic category blocks
-  const categoryBlock200 = buildCategoryBlock200();
-  const capNumbersByCategory = new Map(CATEGORIES.map((name) => [name, []]));
-  const students = [];
-  let counter = 1;
-  for (const dept of departments) {
-    for (let i = 0; i < 120; i++) {
-      const capNumber = `TEST${String(counter).padStart(6, "0")}`;
-      const firstName = FIRST_NAMES[(counter - 1) % FIRST_NAMES.length];
-      const lastName =
-        LAST_NAMES[Math.floor((counter - 1) / FIRST_NAMES.length) % LAST_NAMES.length];
-      const categoryName = categoryBlock200[(counter - 1) % 200];
-      const category = categoryByName.get(categoryName);
-      const admissionRound = ROUNDS[(counter - 1) % ROUNDS.length];
-
-      capNumbersByCategory.get(categoryName).push(capNumber);
-      students.push({
-        capNumber,
-        name: `${firstName} ${lastName} ${counter}`,
-        course: "B.Tech",
-        departmentId: dept.id,
-        categoryId: category.id,
-        admissionRound,
-        mobile: `900000${String(counter).padStart(4, "0")}`,
-        email: `student${String(counter).padStart(4, "0")}@example.com`,
       });
-      counter += 1;
     }
   }
 
-  await prisma.admittedStudent.createMany({
-    data: students,
-    skipDuplicates: true,
-  });
+  // 6. Admission categories (never overwrite admin-edited isActive flags)
+  const categoryByName = new Map();
+  const newlyCreatedCategoryNames = new Set();
+  for (const name of CATEGORIES) {
+    const existingCat = await prisma.admissionCategory.findUnique({
+      where: { name },
+    });
+    if (existingCat) {
+      categoryByName.set(name, existingCat);
+    } else {
+      const createdCat = await prisma.admissionCategory.create({ data: { name } });
+      categoryByName.set(name, createdCat);
+      newlyCreatedCategoryNames.add(name);
+    }
+  }
 
-  // Reassign existing TEST students deterministically (createMany skips existing rows)
-  for (const [categoryName, capNumbers] of capNumbersByCategory.entries()) {
-    if (capNumbers.length === 0) continue;
-    await prisma.admittedStudent.updateMany({
-      where: { capNumber: { in: capNumbers } },
-      data: { categoryId: categoryByName.get(categoryName).id },
+  // 7. Dummy students (only in dev/test or when explicitly requested via flag/env)
+  if (seedDummyStudents) {
+    const categoryBlock200 = buildCategoryBlock200();
+    const students = [];
+    let counter = 1;
+    for (const dept of departments) {
+      for (let i = 0; i < 120; i++) {
+        const capNumber = `TEST${String(counter).padStart(6, "0")}`;
+        const firstName = FIRST_NAMES[(counter - 1) % FIRST_NAMES.length];
+        const lastName =
+          LAST_NAMES[Math.floor((counter - 1) / FIRST_NAMES.length) % LAST_NAMES.length];
+        const categoryName = categoryBlock200[(counter - 1) % 200];
+        const category = categoryByName.get(categoryName);
+        const admissionRound = ROUNDS[(counter - 1) % ROUNDS.length];
+
+        students.push({
+          capNumber,
+          name: `${firstName} ${lastName} ${counter}`,
+          course: "B.Tech",
+          departmentId: dept.id,
+          categoryId: category.id,
+          admissionRound,
+          mobile: `900000${String(counter).padStart(4, "0")}`,
+          email: `student${String(counter).padStart(4, "0")}@example.com`,
+        });
+        counter += 1;
+      }
+    }
+
+    await prisma.admittedStudent.createMany({
+      data: students,
+      skipDuplicates: true,
     });
   }
 
-  // Reassign any remaining non-TEST students pointing to old Dummy Category rows,
-  // sync all existing Journey rows to their student's category, then delete Dummy Categories.
+  // Clean up legacy Dummy Category rows only if present
   const dummyCategories = await prisma.admissionCategory.findMany({
     where: { name: { startsWith: "Dummy Category" } },
     select: { id: true },
@@ -548,23 +605,21 @@ async function main() {
       where: { categoryId: { in: dummyIds } },
       data: { categoryId: categoryByName.get("Open").id },
     });
-  }
 
-  await prisma.$executeRaw`
-    UPDATE "Journey" AS j
-    SET "categoryId" = s."categoryId"
-    FROM "AdmittedStudent" AS s
-    WHERE j."admittedStudentId" = s."id"
-      AND j."categoryId" IS DISTINCT FROM s."categoryId"
-  `;
+    await prisma.$executeRaw`
+      UPDATE "Journey" AS j
+      SET "categoryId" = s."categoryId"
+      FROM "AdmittedStudent" AS s
+      WHERE j."admittedStudentId" = s."id"
+        AND j."categoryId" IS DISTINCT FROM s."categoryId"
+    `;
 
-  if (dummyCategories.length > 0) {
     await prisma.admissionCategory.deleteMany({
-      where: { id: { in: dummyCategories.map((c) => c.id) } },
+      where: { id: { in: dummyIds } },
     });
   }
 
-  // 8. Document items and category-wise checklist mappings
+  // 8. Document items and category-wise checklist mappings (preserve admin edits & removals)
   const docByKey = new Map();
   for (const item of DOCUMENT_ITEMS) {
     const saved = await prisma.documentItem.upsert({
@@ -574,13 +629,7 @@ async function main() {
           kind: item.kind,
         },
       },
-      update: {
-        appliesToAll: item.appliesToAll,
-        isConditional: item.isConditional,
-        note: item.note,
-        sortOrder: item.sortOrder,
-        isActive: true,
-      },
+      update: {},
       create: {
         name: item.name,
         kind: item.kind,
@@ -594,24 +643,41 @@ async function main() {
     docByKey.set(`${item.kind}:${item.name}`, saved);
   }
 
-  // Reset category-document links for seeded categories so re-running seed keeps an exact mirror
-  await prisma.categoryDocument.deleteMany({
-    where: {
-      categoryId: { in: CATEGORIES.map((name) => categoryByName.get(name).id) },
-    },
-  });
+  const existingLinkCount = await prisma.categoryDocument.count();
+  if (resetChecklists) {
+    await prisma.categoryDocument.deleteMany({
+      where: {
+        categoryId: { in: CATEGORIES.map((name) => categoryByName.get(name).id) },
+      },
+    });
+  }
 
-  await prisma.categoryDocument.createMany({
-    data: CATEGORY_DOCUMENT_LINKS.map((link) => ({
-      categoryId: categoryByName.get(link.categoryName).id,
-      documentId: docByKey.get(`${link.kind}:${link.documentName}`).id,
-      isConditionalOverride: link.isConditionalOverride ?? null,
-      noteOverride: link.noteOverride ?? null,
-    })),
-    skipDuplicates: true,
-  });
+  // Only populate default links on an empty checklist table, for newly created categories,
+  // or when --reset-checklists is explicitly passed in non-production.
+  const categoriesToLink =
+    resetChecklists || existingLinkCount === 0
+      ? new Set(CATEGORIES)
+      : newlyCreatedCategoryNames;
 
-  console.log("Seed completed successfully.");
+  const linksToCreate = CATEGORY_DOCUMENT_LINKS.filter((link) =>
+    categoriesToLink.has(link.categoryName),
+  ).map((link) => ({
+    categoryId: categoryByName.get(link.categoryName).id,
+    documentId: docByKey.get(`${link.kind}:${link.documentName}`).id,
+    isConditionalOverride: link.isConditionalOverride ?? null,
+    noteOverride: link.noteOverride ?? null,
+  }));
+
+  if (linksToCreate.length > 0) {
+    await prisma.categoryDocument.createMany({
+      data: linksToCreate,
+      skipDuplicates: true,
+    });
+  }
+
+  console.log(
+    `Seed completed (${isProdSeed ? "production" : "development"}, dummyStudents=${seedDummyStudents}).`,
+  );
 }
 
 main()

@@ -8,6 +8,7 @@ import { isValidCapNumber, normalizeCapNumber } from "../lib/capNumber.js";
 import { getChecklistsForCategory, isCategoryConfirmed } from "../lib/checklists.js";
 import { prisma } from "../lib/prisma.js";
 import { authenticateStudent } from "../middleware/authenticateStudent.js";
+import { studentJourneyRateLimiter } from "../middleware/rateLimiters.js";
 
 const router = Router();
 
@@ -221,7 +222,11 @@ router.post("/enter", studentEnterRateLimiter, async (req, res, next) => {
   }
 });
 
-router.get("/journey", authenticateStudent, async (req, res, next) => {
+router.get(
+  "/journey",
+  authenticateStudent,
+  studentJourneyRateLimiter,
+  async (req, res, next) => {
   res.set("Cache-Control", "no-store");
 
   try {

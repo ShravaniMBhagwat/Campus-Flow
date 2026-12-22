@@ -338,7 +338,7 @@ async function main() {
     const studentOnMe = await request(baseUrl, "/api/auth/me", {
       token: studentToken,
     });
-    const studentOnStage = await request(baseUrl, "/api/dev-test/stages/1", {
+    const studentOnStage = await request(baseUrl, "/api/staff/stages/1/students", {
       token: studentToken,
     });
     record(

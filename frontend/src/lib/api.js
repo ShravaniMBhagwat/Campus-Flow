@@ -79,8 +79,7 @@ function getRouteScope(path) {
   if (
     cleanPath.startsWith("/api/auth/") ||
     cleanPath.startsWith("/api/staff/") ||
-    cleanPath.startsWith("/api/admin/") ||
-    cleanPath.startsWith("/api/dev-test/")
+    cleanPath.startsWith("/api/admin/")
   ) {
     return "staff";
   }
@@ -490,5 +489,11 @@ export function confirmStudentImportRequest(file) {
   return apiFetch("/api/admin/students/import", {
     method: "POST",
     body: formData,
+  });
+}
+
+export function unlockAdminStudentRequest(studentId) {
+  return apiFetch(`/api/admin/students/${encodeURIComponent(studentId)}/unlock`, {
+    method: "POST",
   });
 }

@@ -2,6 +2,7 @@ import { Router } from "express";
 import { z } from "zod";
 import { prisma } from "../lib/prisma.js";
 import { authenticate } from "../middleware/authenticate.js";
+import { adminRateLimiter } from "../middleware/rateLimiters.js";
 import { requireRole } from "../middleware/requireRole.js";
 
 const router = Router();
@@ -10,7 +11,7 @@ router.use((req, res, next) => {
   res.set("Cache-Control", "no-store");
   next();
 });
-router.use(authenticate, requireRole("ADMIN"));
+router.use(authenticate, adminRateLimiter, requireRole("ADMIN"));
 
 function sendError(res, status, code, message) {
   return res.status(status).json({ error: { code, message } });
@@ -334,6 +335,7 @@ router.get("/students", async (req, res, next) => {
         select: {
           id: true,
           name: true,
+          lockedUntil: true,
           category: { select: { name: true } },
           department: { select: { name: true } },
           journey: {
@@ -368,17 +370,21 @@ router.get("/students", async (req, res, next) => {
       latestActivities.map((entry) => [entry.journeyId, entry._max.createdAt]),
     );
 
+    const now = new Date();
     const rows = students.map((student) => {
       const journey = student.journey;
       const currentStage =
         journey?.journeyStages.find((stage) => stage.status === "PENDING") ||
         journey?.journeyStages[journey.journeyStages.length - 1];
+      const isLocked = Boolean(student.lockedUntil && student.lockedUntil > now);
       return {
+        studentId: student.id,
         trackingId: journey?.trackingId ?? null,
         name: student.name,
         departmentName: student.department.name,
         categoryName: journey?.category?.name ?? student.category?.name ?? null,
         status: !journey ? "notStarted" : journey.status === "COMPLETED" ? "completed" : "inProgress",
+        isLocked,
         currentStageOrder: currentStage?.stage.order ?? null,
         lastActivityAt: journey ? lastActivityByJourney.get(journey.id) ?? null : null,
       };
@@ -650,6 +656,64 @@ router.get("/departments", async (req, res, next) => {
       select: { id: true, name: true },
     });
     return res.json({ departments });
+  } catch (err) {
+    return next(err);
+  }
+});
+
+router.post("/students/:studentId/unlock", async (req, res, next) => {
+  const studentId = Number(req.params.studentId);
+  if (!Number.isInteger(studentId) || studentId <= 0) {
+    return sendError(res, 400, "INVALID_STUDENT_ID", "Valid student ID is required");
+  }
+
+  try {
+    const result = await prisma.$transaction(async (tx) => {
+      const student = await tx.admittedStudent.findUnique({
+        where: { id: studentId },
+        select: {
+          id: true,
+          name: true,
+          failedVerifyCount: true,
+          lockedUntil: true,
+        },
+      });
+      if (!student) return null;
+
+      const wasLocked = Boolean(
+        student.lockedUntil && student.lockedUntil > new Date(),
+      );
+
+      await tx.admittedStudent.update({
+        where: { id: student.id },
+        data: { failedVerifyCount: 0, lockedUntil: null },
+      });
+
+      await tx.adminAuditLog.create({
+        data: {
+          action: "STUDENT_UNLOCKED",
+          targetType: "AdmittedStudent",
+          targetId: String(student.id),
+          summary: `Cleared student entry lockout for "${student.name}" (ID ${student.id})`,
+          previousValue: JSON.stringify({
+            isLocked: wasLocked,
+            failedVerifyCount: student.failedVerifyCount,
+          }),
+          newValue: JSON.stringify({
+            isLocked: false,
+            failedVerifyCount: 0,
+          }),
+          performedById: req.user.id,
+        },
+      });
+
+      return { unlocked: true, studentId: student.id };
+    });
+
+    if (!result) {
+      return sendError(res, 404, "STUDENT_NOT_FOUND", "Student not found");
+    }
+    return res.json(result);
   } catch (err) {
     return next(err);
   }

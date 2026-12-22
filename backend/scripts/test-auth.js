@@ -39,10 +39,6 @@ async function request(baseUrl, path, { method = "GET", token, body } = {}) {
 }
 
 async function main() {
-  if (env.NODE_ENV !== "development") {
-    throw new Error("NODE_ENV must be 'development' so /api/dev-test routes are mounted.");
-  }
-
   // Print seeded staff emails and assigned stages (no passwords).
   const staffList = await prisma.user.findMany({
     where: { role: "STAFF" },
@@ -186,10 +182,10 @@ async function main() {
     );
 
     // 9. Staff on admin-only route -> 403 (and Admin -> 200)
-    const staffOnAdmin = await request(baseUrl, "/api/dev-test/admin-only", {
+    const staffOnAdmin = await request(baseUrl, "/api/admin/overview", {
       token: staffToken,
     });
-    const adminOnAdmin = await request(baseUrl, "/api/dev-test/admin-only", {
+    const adminOnAdmin = await request(baseUrl, "/api/admin/overview", {
       token: adminToken,
     });
     record(
@@ -201,12 +197,12 @@ async function main() {
     // 10. Staff on their OWN stage route -> 200
     const ownStageRes = await request(
       baseUrl,
-      `/api/dev-test/stages/${ownStageId}`,
+      `/api/staff/stages/${ownStageId}/students`,
       { token: staffToken },
     );
     record(
       "Staff on their OWN stage route -> 200",
-      ownStageRes.status === 200 && ownStageRes.data?.stageId === ownStageId,
+      ownStageRes.status === 200 && Array.isArray(ownStageRes.data?.rows),
       `status=${ownStageRes.status}, stageId=${ownStageId}`,
     );
 
@@ -217,12 +213,12 @@ async function main() {
     });
     const otherStageRes = await request(
       baseUrl,
-      `/api/dev-test/stages/${otherStage.id}`,
+      `/api/staff/stages/${otherStage.id}/students`,
       { token: staffToken },
     );
     const adminStageRes = await request(
       baseUrl,
-      `/api/dev-test/stages/${ownStageId}`,
+      `/api/staff/stages/${ownStageId}/students`,
       { token: adminToken },
     );
     const expectedAdminStageStatus = ADMIN_CAN_ACT_ON_STAGES ? 200 : 403;

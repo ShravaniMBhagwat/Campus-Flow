@@ -5,6 +5,7 @@ import {
   Eye,
   Mail,
   Phone,
+  Unlock,
   Users,
   X,
 } from "lucide-react";
@@ -14,6 +15,7 @@ import { Button } from "../ui/Button.jsx";
 import { DataTable } from "../ui/DataTable.jsx";
 import { ErrorState } from "../ui/ErrorState.jsx";
 import { FilterBar } from "../ui/FilterBar.jsx";
+import { ModalDialog } from "../ui/ModalDialog.jsx";
 import { MonoTag } from "../ui/MonoTag.jsx";
 import { PageHeader } from "../ui/PageHeader.jsx";
 import { RouteLine } from "../ui/RouteLine.jsx";
@@ -376,7 +378,11 @@ export function AdminStudentsView({
   onOpenJourney,
   onCloseJourney,
   onRetryDetail,
+  unlocking = false,
+  onUnlockStudent = null,
 }) {
+  const [unlockTarget, setUnlockTarget] = useState(null);
+  const [unlockError, setUnlockError] = useState("");
   const lastTriggerRef = useRef(null);
   const panelOpen = Boolean(selectedTrackingId || detailLoading || detailError);
 
@@ -468,7 +474,12 @@ export function AdminStudentsView({
     {
       key: "status",
       label: "Status",
-      render: (row) => studentStatusBadge(row.status),
+      render: (row) => (
+        <div className="flex flex-wrap items-center gap-1.5">
+          {studentStatusBadge(row.status)}
+          {row.isLocked && <StatusBadge variant="error" label="Locked" />}
+        </div>
+      ),
     },
     {
       key: "currentStageOrder",
@@ -494,22 +505,40 @@ export function AdminStudentsView({
       key: "action",
       label: "Action",
       align: "right",
-      render: (row) =>
-        row.trackingId ? (
-          <Button
-            type="button"
-            size="sm"
-            variant={selectedTrackingId === row.trackingId ? "primary" : "secondary"}
-            onClick={(e) => handleOpenRow(row, e)}
-          >
-            <Eye size={14} strokeWidth={1.75} aria-hidden="true" />
-            <span>View</span>
-          </Button>
-        ) : (
-          <span className="font-mono text-xs text-muted whitespace-nowrap">
-            No journey
-          </span>
-        ),
+      render: (row) => (
+        <div className="flex items-center justify-end gap-2">
+          {row.isLocked && onUnlockStudent && (
+            <Button
+              type="button"
+              size="sm"
+              variant="secondary"
+              onClick={(e) => {
+                e.stopPropagation();
+                setUnlockError("");
+                setUnlockTarget(row);
+              }}
+            >
+              <Unlock size={14} strokeWidth={1.75} aria-hidden="true" />
+              <span>Unlock</span>
+            </Button>
+          )}
+          {row.trackingId ? (
+            <Button
+              type="button"
+              size="sm"
+              variant={selectedTrackingId === row.trackingId ? "primary" : "secondary"}
+              onClick={(e) => handleOpenRow(row, e)}
+            >
+              <Eye size={14} strokeWidth={1.75} aria-hidden="true" />
+              <span>View</span>
+            </Button>
+          ) : !row.isLocked ? (
+            <span className="font-mono text-xs text-muted whitespace-nowrap">
+              No journey
+            </span>
+          ) : null}
+        </div>
+      ),
     },
   ];
 
@@ -710,6 +739,57 @@ export function AdminStudentsView({
           />
         </div>
       )}
+
+      <ModalDialog
+        open={Boolean(unlockTarget)}
+        onClose={() => {
+          if (!unlocking) {
+            setUnlockTarget(null);
+            setUnlockError("");
+          }
+        }}
+        disableClose={unlocking}
+        title="Unlock student entry"
+        subtitle="Clears the 15-minute lockout after failed verification attempts."
+      >
+        <div className="space-y-4">
+          {unlockError && (
+            <p role="alert" className="text-sm font-medium text-danger">
+              {unlockError}
+            </p>
+          )}
+          <p className="text-sm text-ink">
+            Allow <strong>{unlockTarget?.name}</strong> to attempt CAP verification again
+            immediately?
+          </p>
+          <div className="flex flex-wrap justify-end gap-2 pt-2">
+            <Button
+              type="button"
+              variant="secondary"
+              disabled={unlocking}
+              onClick={() => setUnlockTarget(null)}
+            >
+              Cancel
+            </Button>
+            <Button
+              type="button"
+              variant="primary"
+              loading={unlocking}
+              onClick={async () => {
+                if (!unlockTarget || !onUnlockStudent) return;
+                const res = await onUnlockStudent(unlockTarget);
+                if (!res?.ok) {
+                  setUnlockError(res?.message || "Could not unlock student entry.");
+                  return;
+                }
+                setUnlockTarget(null);
+              }}
+            >
+              Confirm Unlock
+            </Button>
+          </div>
+        </div>
+      </ModalDialog>
     </div>
   );
 }

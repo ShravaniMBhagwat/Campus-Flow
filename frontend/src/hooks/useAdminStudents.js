@@ -5,6 +5,7 @@ import {
   fetchAdminDepartmentsRequest,
   fetchAdminJourneyRequest,
   fetchAdminStudentsRequest,
+  unlockAdminStudentRequest,
 } from "../lib/api.js";
 import {
   formatIstDateTime,
@@ -33,6 +34,7 @@ export function useAdminStudents() {
   const [categories, setCategories] = useState([]);
   const [rows, setRows] = useState([]);
   const [totalRows, setTotalRows] = useState(0);
+  const [unlocking, setUnlocking] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [forbidden, setForbidden] = useState(false);
@@ -274,12 +276,14 @@ export function useAdminStudents() {
     () =>
       rows.map((row, idx) => ({
         rowKey: row.trackingId || `not-started-${page}-${idx}-${row.name}`,
+        studentId: row.studentId,
         trackingId: row.trackingId,
         name: row.name,
         departmentName: row.departmentName,
         departmentCode: getDepartmentShortLabel(row.departmentName),
         categoryName: row.categoryName,
         status: row.status,
+        isLocked: Boolean(row.isLocked),
         currentStageOrder: row.currentStageOrder,
         lastActivityLabel: row.lastActivityAt
           ? formatIstDateTime(row.lastActivityAt)
@@ -395,6 +399,25 @@ export function useAdminStudents() {
     loadStudents({ background: false });
   }, [loadStudents]);
 
+  const unlockStudent = useCallback(
+    async (studentId) => {
+      setUnlocking(true);
+      try {
+        await unlockAdminStudentRequest(studentId);
+        await loadStudents({ background: true });
+        return { ok: true };
+      } catch (err) {
+        return {
+          ok: false,
+          message: err?.message || "Could not unlock student entry.",
+        };
+      } finally {
+        setUnlocking(false);
+      }
+    },
+    [loadStudents],
+  );
+
   return {
     departments,
     categories,
@@ -431,5 +454,7 @@ export function useAdminStudents() {
     },
     clearFilters,
     retry,
+    unlocking,
+    unlockStudent,
   };
 }

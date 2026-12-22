@@ -3,6 +3,7 @@ import { Router } from "express";
 import { z } from "zod";
 import { prisma } from "../lib/prisma.js";
 import { authenticate } from "../middleware/authenticate.js";
+import { adminRateLimiter } from "../middleware/rateLimiters.js";
 import { requireRole } from "../middleware/requireRole.js";
 
 const router = Router();
@@ -11,7 +12,7 @@ router.use((req, res, next) => {
   res.set("Cache-Control", "no-store");
   next();
 });
-router.use(authenticate, requireRole("ADMIN"));
+router.use(authenticate, adminRateLimiter, requireRole("ADMIN"));
 
 class HttpError extends Error {
   constructor(statusCode, code, message) {
