@@ -78,11 +78,13 @@ model User {
   role                   Role
   departmentId           Int?
   department             Department?    @relation(fields: [departmentId], references: [id], onDelete: SetNull)
-  isActive               Boolean        @default(true)
-  createdAt              DateTime       @default(now()) @db.Timestamptz
+  isActive               Boolean         @default(true)
+  tokenVersion           Int             @default(0)
+  createdAt              DateTime        @default(now()) @db.Timestamptz
   staffStages            StaffStage[]
-  completedJourneyStages JourneyStage[] @relation("CompletedByStaff")
-  performedActivities    ActivityLog[]  @relation("PerformedByUser")
+  completedJourneyStages JourneyStage[]  @relation("CompletedByStaff")
+  performedActivities    ActivityLog[]   @relation("PerformedByUser")
+  adminAuditLogs         AdminAuditLog[] @relation("AdminAuditPerformedBy")
 
   @@index([departmentId])
   @@index([role])
@@ -101,6 +103,7 @@ model StaffStage {
 model AdmissionCategory {
   id        Int                @id @default(autoincrement())
   name      String             @unique
+  isActive  Boolean            @default(true)
   students  AdmittedStudent[]
   journeys  Journey[]
   documents CategoryDocument[]
@@ -219,4 +222,23 @@ model Setting {
   id    Int    @id @default(autoincrement())
   key   String @unique
   value String
+}
+
+// APPEND-ONLY: Never add update or delete code paths for AdminAuditLog.
+// Enforced by application convention here; DB triggers/revoked grants can enforce later.
+model AdminAuditLog {
+  id            Int      @id @default(autoincrement())
+  action        String
+  targetType    String
+  targetId      String
+  summary       String
+  previousValue String?
+  newValue      String?
+  performedById Int
+  performedBy   User     @relation("AdminAuditPerformedBy", fields: [performedById], references: [id], onDelete: Restrict)
+  createdAt     DateTime @default(now()) @db.Timestamptz
+
+  @@index([createdAt])
+  @@index([targetType, targetId])
+  @@index([performedById])
 }

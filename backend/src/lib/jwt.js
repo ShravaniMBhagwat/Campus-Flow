@@ -4,8 +4,8 @@ import { env } from "../config/env.js";
 export const STAFF_TOKEN_AUDIENCE = "campus-flow:staff";
 export const STUDENT_TOKEN_AUDIENCE = "campus-flow:student";
 
-export function signAuthToken({ id, role }) {
-  return jwt.sign({ sub: String(id), role }, env.JWT_SECRET, {
+export function signAuthToken({ id, role, tokenVersion = 0 }) {
+  return jwt.sign({ sub: String(id), role, tokenVersion }, env.JWT_SECRET, {
     algorithm: "HS256",
     audience: STAFF_TOKEN_AUDIENCE,
     expiresIn: env.JWT_EXPIRES_IN,

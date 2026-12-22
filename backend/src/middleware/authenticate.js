@@ -76,7 +76,11 @@ export async function authenticate(req, res, next) {
       },
     });
 
-    if (!user || !user.isActive) {
+    if (
+      !user ||
+      !user.isActive ||
+      Number(payload.tokenVersion) !== user.tokenVersion
+    ) {
       return res.status(401).json({
         error: {
           code: "UNAUTHORIZED",

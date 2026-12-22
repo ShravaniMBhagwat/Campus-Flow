@@ -636,6 +636,7 @@ router.get(
   async (req, res, next) => {
     try {
       const categories = await prisma.admissionCategory.findMany({
+        where: { isActive: true },
         orderBy: { id: "asc" },
         select: { id: true, name: true },
       });
@@ -696,7 +697,7 @@ router.patch(
         }),
         prisma.admissionCategory.findUnique({
           where: { id: categoryId },
-          select: { id: true, name: true },
+          select: { id: true, name: true, isActive: true },
         }),
       ]);
 
@@ -717,6 +718,14 @@ router.patch(
           404,
           "CATEGORY_NOT_FOUND",
           "Admission category not found",
+        );
+      }
+      if (!nextCategory.isActive) {
+        return sendError(
+          res,
+          409,
+          "CATEGORY_INACTIVE",
+          "Inactive categories cannot be newly assigned",
         );
       }
 
