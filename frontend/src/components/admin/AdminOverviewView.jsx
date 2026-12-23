@@ -4,11 +4,9 @@ import {
   ClipboardList,
   Clock,
   Flame,
-  RotateCcw,
   UserCheck,
   Users,
 } from "lucide-react";
-import { Button } from "../ui/Button.jsx";
 import { DataTable } from "../ui/DataTable.jsx";
 import { ErrorState } from "../ui/ErrorState.jsx";
 import { KpiTile } from "../ui/KpiTile.jsx";
@@ -88,7 +86,6 @@ export function AdminOverviewView({
   forbidden = false,
   reconnecting = false,
   onRetry = null,
-  onResetDemo,
   headerDescription = "Live throughput across all 10 campus admission counters.",
   headerBadge = <MonoTag variant="live">LIVE TELEMETRY</MonoTag>,
   registeredCaption = "Imported CAP admission roster",
@@ -247,14 +244,6 @@ export function AdminOverviewView({
               </MonoTag>
             )}
           </div>
-        }
-        actions={
-          onResetDemo && (
-            <Button type="button" variant="secondary" size="sm" onClick={onResetDemo}>
-              <RotateCcw size={15} strokeWidth={1.75} aria-hidden="true" />
-              <span>Reset demo</span>
-            </Button>
-          )
         }
       />
 

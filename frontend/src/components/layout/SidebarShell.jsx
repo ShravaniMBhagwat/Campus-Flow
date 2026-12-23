@@ -13,7 +13,7 @@ import {
   useRef,
   useState,
 } from "react";
-import { NavLink, useLocation, useNavigate } from "react-router";
+import { NavLink, useLocation } from "react-router";
 import { useAuth } from "../../context/AuthContext.jsx";
 import { useReducedMotion } from "../../hooks/useReducedMotion.js";
 import { getHealth } from "../../lib/api.js";
@@ -60,16 +60,13 @@ export function SidebarNavPanel({
   onLogout,
   onNavigate,
   closeButton,
-  staticLinks = false,
-  activeTo,
-  onPreviewSelect,
 }) {
   const location = useLocation();
   const navRef = useRef(null);
   const itemRefs = useRef(new Map());
   const [indicator, setIndicator] = useState({ top: 0, height: 0, ready: false });
 
-  const resolvedActivePath = staticLinks ? activeTo : location.pathname;
+  const resolvedActivePath = location.pathname;
 
   const updateIndicator = useCallback(() => {
     const navEl = navRef.current;
@@ -169,52 +166,6 @@ export function SidebarNavPanel({
               <ul className="mt-2 space-y-1">
                 {section.items.map((item) => {
                   const Icon = item.icon;
-
-                  if (staticLinks) {
-                    const isActive = item.to === activeTo;
-                    return (
-                      <li key={item.to}>
-                        <button
-                          type="button"
-                          ref={(el) => {
-                            if (el) itemRefs.current.set(item.to, el);
-                          }}
-                          aria-label={item.label}
-                          title={collapsed ? item.label : undefined}
-                          aria-current={isActive ? "page" : undefined}
-                          onClick={() => onPreviewSelect?.(item.to)}
-                          className={`focus-dark flex min-h-[44px] w-full items-center rounded-control px-3 py-2 text-sm transition-colors duration-150 cursor-pointer ${
-                            collapsed ? "justify-center" : "justify-between gap-2.5"
-                          } ${
-                            isActive
-                              ? "bg-chrome-900 font-medium text-on-chrome"
-                              : "text-on-chrome-muted hover:bg-chrome-900/70 hover:text-on-chrome"
-                          }`}
-                        >
-                          <span className="flex items-center gap-3 min-w-0">
-                            <Icon
-                              size={18}
-                              strokeWidth={1.75}
-                              className={isActive ? "text-signal shrink-0" : "shrink-0"}
-                              aria-hidden="true"
-                            />
-                            <span
-                              className={`truncate transition-opacity duration-150 ${
-                                collapsed ? "sr-only opacity-0" : "opacity-100"
-                              }`}
-                            >
-                              {item.label}
-                            </span>
-                          </span>
-                          {!collapsed && item.tag && (
-                            <MonoTag variant="soon" tone="dark">
-                              {item.tag}
-                            </MonoTag>
-                          )}
-                        </button>
-                      </li>
-                    );
-                  }
 
                   return (
                     <li key={item.to}>
@@ -380,19 +331,11 @@ export function SidebarShell({
   navLabel,
   topBarTitle,
   topBarActions,
-  // Preview-only props: pass ONLY from dev-only /preview/* pages, never from protected routes.
-  topBanner = null,
-  previewUser = null,
-  previewSignOutTo = "/preview",
   children,
 }) {
   const { user, logout } = useAuth();
-  const navigate = useNavigate();
   const location = useLocation();
   const isReducedMotion = useReducedMotion();
-
-  const resolvedUser = previewUser || user;
-  const handleSignOut = previewUser ? () => navigate(previewSignOutTo) : logout;
 
   const [collapsed, setCollapsed] = useState(false);
   const [drawerMounted, setDrawerMounted] = useState(false);
@@ -502,7 +445,6 @@ export function SidebarShell({
   return (
     <div className="min-h-screen bg-canvas-tinted flex flex-col">
       <SkipLink />
-      {topBanner}
 
       <div className="flex-1 md:flex">
         {/* Desktop persistent dark-chrome sidebar */}
@@ -511,11 +453,7 @@ export function SidebarShell({
             collapsed ? "md:w-[72px]" : "md:w-[264px]"
           }`}
         >
-          <div
-            className={`sticky ${
-              topBanner ? "top-[37px] h-[calc(100vh-37px)]" : "top-0 h-screen"
-            }`}
-          >
+          <div className="sticky top-0 h-screen">
             <SidebarNavPanel
               sections={sections}
               navLabel={navLabel}
@@ -523,8 +461,8 @@ export function SidebarShell({
               onToggleCollapse={() => setCollapsed((prev) => !prev)}
               serverStatus={serverStatus}
               lastCheckedAt={lastCheckedAt}
-              user={resolvedUser}
-              onLogout={handleSignOut}
+              user={user}
+              onLogout={logout}
             />
           </div>
         </aside>
@@ -607,8 +545,8 @@ export function SidebarShell({
                 navLabel={navLabel}
                 serverStatus={serverStatus}
                 lastCheckedAt={lastCheckedAt}
-                user={resolvedUser}
-                onLogout={handleSignOut}
+                user={user}
+                onLogout={logout}
                 onNavigate={() => closeDrawer(false)}
                 closeButton={
                   <button

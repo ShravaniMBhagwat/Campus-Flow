@@ -62,13 +62,7 @@ const ROUTE_BREADCRUMBS = {
   "/admin/settings": { parent: "Management", current: "Settings" },
 };
 
-export function AdminLayout({
-  // Preview-only props: pass ONLY from dev-only /preview/admin, never from protected routes.
-  topBanner = null,
-  previewUser = null,
-  sectionsOverride = null,
-  children = null,
-}) {
+export function AdminLayout({ children = null }) {
   const location = useLocation();
   const topBarTitle = ROUTE_BREADCRUMBS[location.pathname] || {
     parent: "Monitoring",
@@ -77,11 +71,9 @@ export function AdminLayout({
 
   return (
     <SidebarShell
-      sections={sectionsOverride || ADMIN_SECTIONS}
+      sections={ADMIN_SECTIONS}
       navLabel="Admin navigation"
       topBarTitle={topBarTitle}
-      topBanner={topBanner}
-      previewUser={previewUser}
     >
       {children || <Outlet />}
     </SidebarShell>
