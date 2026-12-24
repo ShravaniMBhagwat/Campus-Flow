@@ -2,6 +2,7 @@ import {
   ClipboardList,
   LayoutDashboard,
   SlidersHorizontal,
+  Upload,
   UserCheck,
   Users,
 } from "lucide-react";
@@ -22,13 +23,11 @@ export const ADMIN_SECTIONS = [
         label: "Students",
         to: "/admin/students",
         icon: Users,
-        tag: "SOON",
       },
       {
         label: "Activity",
         to: "/admin/activity",
         icon: ClipboardList,
-        tag: "SOON",
       },
     ],
   },
@@ -39,13 +38,16 @@ export const ADMIN_SECTIONS = [
         label: "Staff",
         to: "/admin/staff",
         icon: UserCheck,
-        tag: "SOON",
+      },
+      {
+        label: "Import Students",
+        to: "/admin/import",
+        icon: Upload,
       },
       {
         label: "Settings",
         to: "/admin/settings",
         icon: SlidersHorizontal,
-        tag: "SOON",
       },
     ],
   },
@@ -56,13 +58,14 @@ const ROUTE_BREADCRUMBS = {
   "/admin/students": { parent: "Monitoring", current: "Students" },
   "/admin/activity": { parent: "Monitoring", current: "Activity" },
   "/admin/staff": { parent: "Management", current: "Staff" },
+  "/admin/import": { parent: "Management", current: "Import Students" },
   "/admin/settings": { parent: "Management", current: "Settings" },
 };
 
-export function AdminLayout() {
+export function AdminLayout({ children = null }) {
   const location = useLocation();
   const topBarTitle = ROUTE_BREADCRUMBS[location.pathname] || {
-    parent: "Admin",
+    parent: "Monitoring",
     current: "Overview",
   };
 
@@ -72,7 +75,7 @@ export function AdminLayout() {
       navLabel="Admin navigation"
       topBarTitle={topBarTitle}
     >
-      <Outlet />
+      {children || <Outlet />}
     </SidebarShell>
   );
 }

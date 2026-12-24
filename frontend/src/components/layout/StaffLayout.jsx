@@ -16,14 +16,14 @@ export const STAFF_SECTIONS = [
   },
 ];
 
-export function StaffLayout() {
+export function StaffLayout({ children = null }) {
   return (
     <SidebarShell
       sections={STAFF_SECTIONS}
       navLabel="Staff navigation"
       topBarTitle="Counter Queue"
     >
-      <Outlet />
+      {children || <Outlet />}
     </SidebarShell>
   );
 }

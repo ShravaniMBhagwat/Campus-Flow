@@ -73,7 +73,11 @@ router.post("/login", loginRateLimiter, async (req, res, next) => {
       });
     }
 
-    const token = signAuthToken({ id: user.id, role: user.role });
+    const token = signAuthToken({
+      id: user.id,
+      role: user.role,
+      tokenVersion: user.tokenVersion,
+    });
 
     return res.json({
       token,

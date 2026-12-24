@@ -97,6 +97,18 @@
     outline: 2px solid var(--color-brand);
     outline-offset: 2px;
   }
+
+  select.cf-select {
+    -webkit-appearance: none;
+    -moz-appearance: none;
+    appearance: none;
+    background-image: none;
+  }
+
+  select.cf-select::-ms-expand,
+  select.cf-select::picker-icon {
+    display: none;
+  }
 }
 
 .bg-canvas-tinted {

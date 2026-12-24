@@ -26,6 +26,12 @@ enum ActivityAction {
   STAGE_COMPLETED
   STAGE_RESET
   CATEGORY_CHANGED
+  FEE_CATEGORY_CHANGED
+}
+
+enum DocumentKind {
+  ADMISSION
+  SCHOLARSHIP
 }
 
 model Department {
@@ -45,6 +51,8 @@ model Stage {
   defaultLocation      String?
   instructions         String?
   isDepartmentSpecific Boolean         @default(false)
+  requiresReference    Boolean         @default(false)
+  referenceLabel       String?
   stageLocations       StageLocation[]
   staffStages          StaffStage[]
   journeyStages        JourneyStage[]
@@ -71,11 +79,13 @@ model User {
   role                   Role
   departmentId           Int?
   department             Department?    @relation(fields: [departmentId], references: [id], onDelete: SetNull)
-  isActive               Boolean        @default(true)
-  createdAt              DateTime       @default(now()) @db.Timestamptz
+  isActive               Boolean         @default(true)
+  tokenVersion           Int             @default(0)
+  createdAt              DateTime        @default(now()) @db.Timestamptz
   staffStages            StaffStage[]
-  completedJourneyStages JourneyStage[] @relation("CompletedByStaff")
-  performedActivities    ActivityLog[]  @relation("PerformedByUser")
+  completedJourneyStages JourneyStage[]  @relation("CompletedByStaff")
+  performedActivities    ActivityLog[]   @relation("PerformedByUser")
+  adminAuditLogs         AdminAuditLog[] @relation("AdminAuditPerformedBy")
 
   @@index([departmentId])
   @@index([role])
@@ -92,10 +102,56 @@ model StaffStage {
 }
 
 model AdmissionCategory {
-  id       Int               @id @default(autoincrement())
-  name     String            @unique
-  students AdmittedStudent[]
-  journeys Journey[]
+  id        Int                @id @default(autoincrement())
+  name      String             @unique
+  isActive  Boolean            @default(true)
+  students  AdmittedStudent[]
+  journeys  Journey[]
+  documents CategoryDocument[]
+}
+
+model DocumentItem {
+  id            Int                @id @default(autoincrement())
+  name          String
+  kind          DocumentKind
+  appliesToAll  Boolean            @default(false)
+  isConditional Boolean            @default(false)
+  note          String?
+  sortOrder     Int
+  isActive      Boolean            @default(true)
+  categories    CategoryDocument[]
+
+  @@unique([name, kind])
+  @@index([kind, isActive, sortOrder])
+}
+
+model CategoryDocument {
+  categoryId            Int
+  documentId            Int
+  isConditionalOverride Boolean?
+  noteOverride          String?
+  category              AdmissionCategory @relation(fields: [categoryId], references: [id], onDelete: Cascade)
+  document              DocumentItem      @relation(fields: [documentId], references: [id], onDelete: Cascade)
+
+  @@id([categoryId, documentId])
+  @@index([documentId])
+}
+
+model FeeCategory {
+  id             Int       @id @default(autoincrement())
+  code           String    @unique
+  name           String    @unique
+  academicYear   String
+  tuitionFee     Int
+  developmentFee Int
+  otherFee       Int
+  insuranceFee   Int       @default(237)
+  note           String?
+  sortOrder      Int
+  isActive       Boolean   @default(true)
+  journeys       Journey[]
+
+  @@index([isActive, sortOrder])
 }
 
 model AdmittedStudent {
@@ -107,6 +163,12 @@ model AdmittedStudent {
   department        Department         @relation(fields: [departmentId], references: [id], onDelete: Restrict)
   categoryId        Int?
   category          AdmissionCategory? @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+  admissionCategory String?
+  meritNo           Int?
+  meritPercent      Decimal?           @db.Decimal(6, 2)
+  gender            String?
+  technical         String?
+  deptCode          String?
   admissionRound    String
   mobile            String
   email             String
@@ -126,6 +188,8 @@ model Journey {
   admittedStudent   AdmittedStudent    @relation(fields: [admittedStudentId], references: [id], onDelete: Restrict)
   categoryId        Int?
   category          AdmissionCategory? @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+  feeCategoryId     Int?
+  feeCategory       FeeCategory?       @relation(fields: [feeCategoryId], references: [id], onDelete: Restrict)
   status            JourneyStatus      @default(IN_PROGRESS)
   createdAt         DateTime           @default(now()) @db.Timestamptz
   completedAt       DateTime?          @db.Timestamptz
@@ -133,19 +197,22 @@ model Journey {
   activityLogs      ActivityLog[]
 
   @@index([categoryId])
+  @@index([feeCategoryId])
   @@index([status])
 }
 
 model JourneyStage {
-  id            Int                @id @default(autoincrement())
-  journeyId     Int
-  journey       Journey            @relation(fields: [journeyId], references: [id], onDelete: Cascade)
-  stageId       Int
-  stage         Stage              @relation(fields: [stageId], references: [id], onDelete: Restrict)
-  status        JourneyStageStatus @default(LOCKED)
-  completedById Int?
-  completedBy   User?              @relation("CompletedByStaff", fields: [completedById], references: [id], onDelete: SetNull)
-  completedAt   DateTime?          @db.Timestamptz
+  id              Int                @id @default(autoincrement())
+  journeyId       Int
+  journey         Journey            @relation(fields: [journeyId], references: [id], onDelete: Cascade)
+  stageId         Int
+  stage           Stage              @relation(fields: [stageId], references: [id], onDelete: Restrict)
+  status          JourneyStageStatus @default(LOCKED)
+  referenceNumber String?
+  becamePendingAt DateTime?          @db.Timestamptz
+  completedById   Int?
+  completedBy     User?              @relation("CompletedByStaff", fields: [completedById], references: [id], onDelete: SetNull)
+  completedAt     DateTime?          @db.Timestamptz
 
   @@unique([journeyId, stageId])
   @@index([stageId])
@@ -157,26 +224,48 @@ model JourneyStage {
 // Enforced by application convention here; DB-level enforcement can be added later
 // via a BEFORE UPDATE OR DELETE trigger or revoking UPDATE/DELETE grants from the app role.
 model ActivityLog {
-  id            Int            @id @default(autoincrement())
-  journeyId     Int
-  journey       Journey        @relation(fields: [journeyId], references: [id], onDelete: Restrict)
-  stageId       Int?
-  stage         Stage?         @relation(fields: [stageId], references: [id], onDelete: SetNull)
-  action        ActivityAction
-  previousValue String?
-  newValue      String
-  reason        String?
-  performedById Int
-  performedBy   User           @relation("PerformedByUser", fields: [performedById], references: [id], onDelete: Restrict)
-  createdAt     DateTime       @default(now()) @db.Timestamptz
+  id                Int            @id @default(autoincrement())
+  journeyId         Int
+  journey           Journey        @relation(fields: [journeyId], references: [id], onDelete: Restrict)
+  stageId           Int?
+  stage             Stage?         @relation(fields: [stageId], references: [id], onDelete: SetNull)
+  action            ActivityAction
+  previousValue     String?
+  newValue          String
+  reason            String?
+  correctionEventId String?
+  referenceNumber   String?
+  performedById     Int
+  performedBy       User           @relation("PerformedByUser", fields: [performedById], references: [id], onDelete: Restrict)
+  createdAt         DateTime       @default(now()) @db.Timestamptz
 
   @@index([journeyId, createdAt])
   @@index([stageId])
   @@index([performedById])
+  @@index([correctionEventId])
 }
 
 model Setting {
   id    Int    @id @default(autoincrement())
   key   String @unique
   value String
+}
+
+// APPEND-ONLY: Never add update or delete code paths for AdminAuditLog.
+// Enforced by application convention here; DB triggers/revoked grants can enforce later.
+model AdminAuditLog {
+  id            Int      @id @default(autoincrement())
+  action        String
+  targetType    String
+  targetId      String
+  summary       String
+  previousValue String?
+  newValue      String?
+  performedById Int
+  performedBy   User     @relation("AdminAuditPerformedBy", fields: [performedById], references: [id], onDelete: Restrict)
+  createdAt     DateTime @default(now()) @db.Timestamptz
+
+  @@index([createdAt])
+  @@index([targetType, targetId])
+  @@index([performedById])
 }

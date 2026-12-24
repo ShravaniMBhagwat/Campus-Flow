@@ -12,13 +12,22 @@ export function DataTable({
   emptyTitle = "No records found",
   emptyDescription,
   initialSort = null,
+  sort: controlledSort = undefined,
+  onSortChange = null,
   caption,
+  onRowSelect,
+  selectedRowKey = null,
+  footerRow = null,
+  minWidthClass = "min-w-[680px]",
+  compact = false,
 }) {
-  const [sort, setSort] = useState(initialSort);
+  const [internalSort, setInternalSort] = useState(initialSort);
   const [sortAnnouncement, setSortAnnouncement] = useState("");
   const animatedOnceRef = useRef(false);
+  const sort = controlledSort !== undefined ? controlledSort : internalSort;
 
   const sortedRows = useMemo(() => {
+    if (onSortChange) return rows;
     if (!sort?.key || rows.length === 0) return rows;
     const col = columns.find((c) => c.key === sort.key);
     if (!col) return rows;
@@ -33,9 +42,14 @@ export function DataTable({
       if (typeof av === "number" && typeof bv === "number") {
         return (av - bv) * factor;
       }
-      return String(av).localeCompare(String(bv)) * factor;
+      return (
+        String(av).localeCompare(String(bv), undefined, {
+          numeric: true,
+          sensitivity: "base",
+        }) * factor
+      );
     });
-  }, [columns, rows, sort]);
+  }, [columns, onSortChange, rows, sort]);
 
   const shouldStaggerRows = !loading && sortedRows.length > 0 && !animatedOnceRef.current;
   if (shouldStaggerRows) {
@@ -44,16 +58,19 @@ export function DataTable({
 
   function toggleSort(col) {
     if (!col.sortable) return;
-    setSort((prev) => {
-      const nextDir =
-        prev?.key === col.key && prev.dir === "asc" ? "desc" : "asc";
-      setSortAnnouncement(
-        `Sorted by ${col.label}, ${
-          nextDir === "asc" ? "ascending" : "descending"
-        }`,
-      );
-      return { key: col.key, dir: nextDir };
-    });
+    const nextDir =
+      sort?.key === col.key && sort.dir === "asc" ? "desc" : "asc";
+    const nextSort = { key: col.key, dir: nextDir };
+    setSortAnnouncement(
+      `Sorted by ${col.label}, ${
+        nextDir === "asc" ? "ascending" : "descending"
+      }`,
+    );
+    if (onSortChange) {
+      onSortChange(nextSort);
+    } else {
+      setInternalSort(nextSort);
+    }
   }
 
   return (
@@ -63,7 +80,7 @@ export function DataTable({
       </div>
 
       <div className="overflow-x-auto">
-        <table className="w-full min-w-[680px] border-collapse text-left">
+        <table className={`w-full ${minWidthClass} border-collapse text-left`}>
           {caption && <caption className="sr-only">{caption}</caption>}
           <thead className="sticky top-0 z-10 border-b border-border bg-surface-subtle">
             <tr>
@@ -82,7 +99,9 @@ export function DataTable({
                     key={col.key}
                     scope="col"
                     aria-sort={ariaSort}
-                    className={`px-4 py-3 font-mono text-[11px] font-medium uppercase tracking-wider text-muted ${
+                    className={`${
+                      compact ? "px-2.5 py-2.5" : "px-4 py-3"
+                    } whitespace-nowrap font-mono text-[11px] font-medium uppercase tracking-wider text-muted ${
                       col.align === "right" ? "text-right" : "text-left"
                     }`}
                   >
@@ -90,7 +109,7 @@ export function DataTable({
                       <button
                         type="button"
                         onClick={() => toggleSort(col)}
-                        className={`inline-flex min-h-[32px] items-center gap-1.5 rounded-tag px-1 -mx-1 hover:text-ink transition-colors duration-150 cursor-pointer ${
+                        className={`inline-flex min-h-[44px] items-center gap-1.5 rounded-tag px-1 -mx-1 hover:text-ink transition-colors duration-150 cursor-pointer ${
                           isSorted ? "text-ink" : "text-muted"
                         }`}
                       >
@@ -141,33 +160,76 @@ export function DataTable({
                 ))}
 
               {!loading &&
-                sortedRows.map((row, idx) => (
-                  <tr
-                    key={row[rowKey] ?? idx}
-                    style={
-                      idx < 10 ? { "--i": Math.min(idx, 9) } : undefined
-                    }
-                    className={`hover:bg-surface-subtle transition-colors duration-150 ${
-                      idx < 10 ? "reveal stagger" : ""
-                    }`}
-                  >
-                    {columns.map((col) => (
-                      <td
-                        key={col.key}
-                        className={`px-4 py-3.5 align-middle ${
-                          col.align === "right" ? "text-right" : "text-left"
-                        } ${
-                          col.mono
-                            ? "font-mono text-xs tabular-nums text-ink"
-                            : "text-ink"
-                        }`}
-                      >
-                        {col.render ? col.render(row) : row[col.key] ?? "—"}
-                      </td>
-                    ))}
-                  </tr>
-                ))}
+                sortedRows.map((row, idx) => {
+                  const keyVal = row[rowKey] ?? idx;
+                  const isSelected =
+                    selectedRowKey !== null && selectedRowKey === keyVal;
+
+                  return (
+                    <tr
+                      key={keyVal}
+                      tabIndex={onRowSelect ? 0 : undefined}
+                      aria-selected={onRowSelect ? isSelected : undefined}
+                      onClick={
+                        onRowSelect
+                          ? (e) => {
+                              if (e.target.closest("button, a, select, input")) {
+                                return;
+                              }
+                              onRowSelect(row, e);
+                            }
+                          : undefined
+                      }
+                      onKeyDown={
+                        onRowSelect
+                          ? (e) => {
+                              if (e.key === "Enter") {
+                                if (e.target.closest("button, a, select, input")) {
+                                  return;
+                                }
+                                e.preventDefault();
+                                onRowSelect(row, e);
+                              }
+                            }
+                          : undefined
+                      }
+                      style={
+                        idx < 10 ? { "--i": Math.min(idx, 9) } : undefined
+                      }
+                      className={`transition-colors duration-150 ${
+                        onRowSelect ? "cursor-pointer" : ""
+                      } ${
+                        isSelected
+                          ? "bg-brand-soft/65"
+                          : "hover:bg-surface-subtle"
+                      } ${idx < 10 ? "reveal stagger" : ""}`}
+                    >
+                      {columns.map((col) => (
+                        <td
+                          key={col.key}
+                          className={`${
+                            compact ? "px-2.5 py-3" : "px-4 py-3.5"
+                          } align-middle ${
+                            col.align === "right" ? "text-right" : "text-left"
+                          } ${
+                            col.mono
+                              ? "font-mono text-xs tabular-nums text-ink"
+                              : "text-ink"
+                          }`}
+                        >
+                          {col.render ? col.render(row) : row[col.key] ?? "—"}
+                        </td>
+                      ))}
+                    </tr>
+                  );
+                })}
             </tbody>
+          )}
+
+          {!loading && sortedRows.length > 0 && footerRow && (
+            <tfoot className="border-t-2 border-border bg-surface-subtle text-sm font-semibold text-ink">
+              {footerRow}
+            </tfoot>
           )}
         </table>
       </div>

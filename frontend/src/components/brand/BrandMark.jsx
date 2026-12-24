@@ -2,12 +2,13 @@ export function BrandMark({
   tone = "light",
   compact = false,
   iconOnly = false,
+  tagline = "ADMISSION TRACKING",
 }) {
   const isDark = tone === "dark";
   const tileSize = compact ? 34 : 40;
 
   return (
-    <span className="inline-flex items-center gap-2.5 select-none">
+    <span className="inline-flex min-w-0 max-w-full items-center gap-2.5 select-none">
       <svg
         width={tileSize}
         height={tileSize}
@@ -56,20 +57,20 @@ export function BrandMark({
       </svg>
 
       {!iconOnly && (
-        <span className="flex flex-col leading-none whitespace-nowrap">
+        <span className="flex min-w-0 flex-col leading-none">
           <span
-            className={`font-semibold tracking-tight ${
+            className={`truncate font-semibold tracking-tight ${
               compact ? "text-base" : "text-[17px]"
             } ${isDark ? "text-on-chrome" : "text-ink"}`}
           >
             Campus Flow
           </span>
           <span
-            className={`mt-1 font-mono text-[11px] font-medium uppercase tracking-wider ${
+            className={`mt-1 truncate font-mono text-[11px] font-medium uppercase tracking-wider ${
               isDark ? "text-on-chrome-muted" : "text-muted"
             }`}
           >
-            ADMISSION TRACKING
+            {tagline}
           </span>
         </span>
       )}

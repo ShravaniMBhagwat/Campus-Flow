@@ -1,4 +1,5 @@
 import { Search } from "lucide-react";
+import { Select } from "./Select.jsx";
 
 export function FilterBar({
   searchValue = "",
@@ -31,20 +32,16 @@ export function FilterBar({
 
       <div className="flex flex-wrap items-center gap-2.5">
         {selects.map((sel) => (
-          <select
+          <Select
             key={sel.id || sel.label}
+            id={sel.id || sel.label}
             aria-label={sel.label}
             value={sel.value}
             onChange={(e) => sel.onChange?.(e.target.value)}
             disabled={disabled || sel.disabled}
-            className="rounded-control border border-border-strong bg-surface px-3 py-[10px] text-sm leading-[22px] text-ink transition-colors duration-150 focus:border-brand disabled:cursor-not-allowed disabled:bg-surface-subtle disabled:opacity-65"
-          >
-            {sel.options.map((opt) => (
-              <option key={opt.value} value={opt.value}>
-                {opt.label}
-              </option>
-            ))}
-          </select>
+            options={sel.options}
+            className="min-w-0 max-w-full"
+          />
         ))}
 
         {actions}

@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useReducedMotion } from "../../hooks/useReducedMotion.js";
 import { IconTile } from "./IconTile.jsx";
 import { ProgressBar } from "./ProgressBar.jsx";
@@ -38,6 +38,8 @@ export function KpiTile({
   const [displayCount, setDisplayCount] = useState(() =>
     numericTarget !== null && isReduced ? numericTarget : 0,
   );
+  const displayCountRef = useRef(displayCount);
+  displayCountRef.current = displayCount;
 
   useEffect(() => {
     if (numericTarget === null) return undefined;
@@ -45,6 +47,9 @@ export function KpiTile({
       setDisplayCount(numericTarget);
       return undefined;
     }
+
+    const fromValue = displayCountRef.current;
+    if (fromValue === numericTarget) return undefined;
 
     let rafId = null;
     const duration = 600;
@@ -54,13 +59,12 @@ export function KpiTile({
       const t = Math.min(1, (now - start) / duration);
       // Cubic ease-out matching --ease-out feel
       const eased = 1 - Math.pow(1 - t, 3);
-      setDisplayCount(Math.round(eased * numericTarget));
+      setDisplayCount(Math.round(fromValue + (numericTarget - fromValue) * eased));
       if (t < 1) {
         rafId = requestAnimationFrame(step);
       }
     }
 
-    setDisplayCount(0);
     rafId = requestAnimationFrame(step);
     return () => cancelAnimationFrame(rafId);
   }, [numericTarget, isReduced]);
