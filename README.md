@@ -195,7 +195,7 @@ Full production checklist, shell seeding steps, backup/restore (`pg_dump`/`pg_re
    - **Publish Directory:** `dist`
    - Set **build-time** `VITE_API_URL` to your Render backend URL (no trailing slash; changing it requires a rebuild).
    - Add a Render **Redirects/Rewrites** rule (`Source: /*`, `Destination: /index.html`, `Action: Rewrite`) so refreshing `/journey`, `/staff`, `/admin/*`, or `/login` resolves cleanly instead of returning `404`.
-   - *(Note: the repository also contains `frontend/vercel.json`, and [DEPLOY.md](./DEPLOY.md) currently shows Vercel instructions for the frontend.)*
+   - *(Note: `frontend/vercel.json` remains in the repository as an unused legacy Vercel config and is ignored by Render; [DEPLOY.md](./DEPLOY.md) covers the full Render Web Service + Static Site setup.)*
 4. **Post-Deploy Setup:** Run `node prisma/seed.js --prod` from your laptop with temporary shell env vars (`SEED_DUMMY_STUDENTS="false"`), verify `trust proxy = 1` real client IP behavior on Render, and verify `/api/health` plus admin, staff, and student flows.
 
 ---

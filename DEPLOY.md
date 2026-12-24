@@ -1,8 +1,8 @@
 # Deployment Guide (Campus Flow)
 
-Deploy both **Render** (backend) and **Vercel** (frontend) from **`main`** after merging your pull request from `feature/working-flow` (not directly from `feature/working-flow`).
+Deploy both the **Render Web Service** (backend) and **Render Static Site** (frontend) from **`main`** after merging your pull request from `feature/working-flow` (not directly from `feature/working-flow`).
 
-> **Pre-merge check:** Ensure `main` includes `frontend/vercel.json` and the `"engines": { "node": "24.x" }` fields in both `backend/package.json` and `frontend/package.json` before deploying (tested locally on Node `v24.14.0`).
+> **Pre-merge check:** Ensure `main` includes the `"engines": { "node": "24.x" }` fields in both `backend/package.json` and `frontend/package.json` before deploying (tested locally on Node `v24.14.0`).
 
 ---
 
@@ -17,17 +17,20 @@ Deploy both **Render** (backend) and **Vercel** (frontend) from **`main`** after
   - `npm run build` runs `prisma generate && prisma migrate deploy` using **`DIRECT_URL`**.
 - **Start Command:** `npm start` (`node src/server.js`, binds `env.PORT` and queries Neon via pooled **`DATABASE_URL`**)
 - **Health Check Path:** `/api/health`
-- **Free-tier sleep & demo-day note:** Render free-tier web services spin down after idle periods and take about 1 minute to wake up on the next request. For demo day or live admission counters, use an always-on Render instance or open `<render-url>/api/health` a few minutes before the demo.
+- **Free-tier sleep & demo-day note:** Render free-tier web services spin down after idle periods and take about 1 minute to wake up on the next request. For demo day or live admission counters, use an always-on Render instance or open `<render-backend-url>/api/health` a few minutes before the demo.
 
-### Frontend on Vercel
+### Frontend on Render (Static Site)
 - **Branch:** `main`
 - **Root Directory:** `frontend`
-- **Framework Preset:** `Vite`
 - **Node Version:** pinned via `"engines": { "node": "24.x" }` in `frontend/package.json`
 - **Build Command:** `npm run build`
-- **Output Directory:** `dist`
-- **SPA Routing:** `frontend/vercel.json` rewrites `/(.*)` to `/index.html` so refreshing `/journey`, `/staff`, and `/admin/*` works directly.
-- **Build-time env note:** `VITE_API_URL` is read at **build time** (no `localhost` fallback exists). Changing `VITE_API_URL` requires a Vercel redeploy.
+- **Publish Directory:** `dist`
+- **SPA Routing (Render Redirects/Rewrites):** In the Render Static Site **Redirects/Rewrites** settings, add a **Rewrite** rule:
+  - **Source:** `/*`
+  - **Destination:** `/index.html`
+  - **Action:** `Rewrite`
+  This ensures refreshing `/journey`, `/staff`, `/admin/*`, or `/login` loads the React app instead of returning a `404`. *(Note: `frontend/vercel.json` in the repo is an unused legacy Vercel config and is ignored by Render.)*
+- **Build-time env note:** `VITE_API_URL` is read at **build time** (no `localhost` fallback exists). Changing `VITE_API_URL` requires a manual rebuild/redeploy of the Render Static Site.
 
 ---
 
@@ -35,15 +38,15 @@ Deploy both **Render** (backend) and **Vercel** (frontend) from **`main`** after
 
 Startup fails fast if any required backend variable is missing or `JWT_SECRET` is weak or uses a placeholder.
 
-### Backend (Render)
+### Backend (Render Web Service)
 | Variable | Classification | Value / Notes |
 | --- | --- | --- |
 | `DATABASE_URL` | **Secret** | Neon **pooled** (`-pooler`) production URL ending with `?sslmode=verify-full` |
-| `DIRECT_URL` | **Secret** | Neon **direct** (non-pooler) production URL ending with `?sslmode=verify-full` (used by `prisma migrate deploy`) |
+| `DIRECT_URL` | **Secret** | Neon **direct** (non-pooler) production URL ending with `?sslmode=verify-full` (used by `prisma migrate deploy` during build, and also required by `src/config/env.js` at runtime startup) |
 | `JWT_SECRET` | **Secret** | Random 32+ char secret (`openssl rand -hex 32`) |
 | `NODE_ENV` | Public / Config | `production` |
 | `PORT` | Public / Config | Render injects `PORT` automatically (or `5000` locally) |
-| `FRONTEND_ORIGIN` | Public / Config | Exact production Vercel URL (`https://<your-app>.vercel.app`), **no trailing slash** |
+| `FRONTEND_ORIGIN` | Public / Config | Exact production Render Static Site URL (`https://<your-frontend>.onrender.com`), **no trailing slash** |
 | `JWT_EXPIRES_IN` | Public / Config | Optional, default `"8h"` |
 | `STUDENT_JWT_EXPIRES_IN` | Public / Config | Optional, default `"12h"` |
 | `LOGIN_RATE_LIMIT_WINDOW_MS` | Public / Config | Optional, default `900000` |
@@ -55,10 +58,10 @@ Startup fails fast if any required backend variable is missing or `JWT_SECRET` i
 | `ADMIN_RATE_LIMIT_MAX` | Public / Config | Optional, default `1500` (per admin user ID / 15 min) |
 | `ADMIN_IMPORT_RATE_LIMIT_MAX` | Public / Config | Optional, default `60` (per admin user ID / 15 min) |
 
-### Frontend (Vercel)
+### Frontend (Render Static Site)
 | Variable | Classification | Value / Notes |
 | --- | --- | --- |
-| `VITE_API_URL` | **Public (embedded in browser bundle)** | Exact Render backend URL (`https://<your-api>.onrender.com`), **no trailing slash** |
+| `VITE_API_URL` | **Public (embedded in browser bundle)** | Exact Render Web Service URL (`https://<your-api>.onrender.com`), **no trailing slash** |
 
 > Never place database URLs, JWT secrets, or seed passwords in any `VITE_*` variable.
 
@@ -66,13 +69,13 @@ Startup fails fast if any required backend variable is missing or `JWT_SECRET` i
 
 ## 3. Deployment Order (Step-by-Step)
 
-Because backend CORS needs the Vercel URL and the frontend build needs the Render URL:
+Because backend CORS needs the Static Site URL and the frontend build needs the Web Service URL:
 
 1. **(a) New Neon production database:** Create a separate Neon production project/database (never share the development database). Copy both the pooled `DATABASE_URL` and direct `DIRECT_URL` with `?sslmode=verify-full`.
-2. **(b) Render backend (temporary origin):** Create the Render Web Service from `main` (`backend` root, settings in Section 1) using a temporary `FRONTEND_ORIGIN` (such as `https://pending-setup.vercel.app`) plus all required secrets. Wait for build + `prisma migrate deploy` + startup, then verify `<render-url>/api/health` returns `{"status":"ok",...,"db":true}`.
-3. **(c) Vercel frontend:** Create the Vercel project from `main` (`frontend` root), set `VITE_API_URL` to the exact Render URL (**no trailing slash**), and deploy so Vite embeds it at build time.
-4. **(d) Update `FRONTEND_ORIGIN` on Render & redeploy:** Set Render's `FRONTEND_ORIGIN` to the exact live Vercel URL (**no trailing slash**) and redeploy Render so CORS allows only that origin.
-5. **(e) Run the production seed:** Seed initial admin/staff accounts and stages from your laptop (Section 5).
+2. **(b) Render backend (temporary origin):** Create the Render Web Service from `main` (`backend` root, settings in Section 1) using a temporary `FRONTEND_ORIGIN` (such as `https://pending-setup.onrender.com`) plus all required secrets. Wait for build + `prisma migrate deploy` + startup, then verify `<render-backend-url>/api/health` returns `{"status":"ok",...,"db":true}`.
+3. **(c) Render frontend (Static Site):** Create the Render Static Site from `main` (`frontend` root, publish `dist`, SPA rewrite `/*` -> `/index.html`), set `VITE_API_URL` to the exact Render Web Service URL (**no trailing slash**), and deploy so Vite embeds it at build time.
+4. **(d) Update `FRONTEND_ORIGIN` on Render Web Service & redeploy:** Set the backend's `FRONTEND_ORIGIN` to the exact live Render Static Site URL (`https://<your-frontend>.onrender.com`, **no trailing slash**) and redeploy the backend so CORS allows only that origin.
+5. **(e) Run the production seed:** Seed initial admin/staff accounts, stages, categories, checklists, and fee categories from your laptop (Section 5).
 6. **(f) Verify `trust proxy` & run smoke tests:** Confirm real client IP detection on Render (Section 4) and run the smoke tests (Section 6).
 
 ---
@@ -126,13 +129,13 @@ Because backend CORS needs the Vercel URL and the frontend build needs the Rende
 
 1. **API + DB Health:**
    ```bash
-   curl -s https://<your-render-domain>/api/health
+   curl -s https://<your-api>.onrender.com/api/health
    ```
    Expect HTTP `200` with `"db": true`.
-2. **SPA Refresh Check:** Open `<vercel-url>/journey`, `<vercel-url>/staff`, and `<vercel-url>/admin` directly (and refresh `F5`) — all must serve the React app without a Vercel `404`.
-3. **Admin Smoke Test:** Sign in on `<vercel-url>/login` with `SEED_ADMIN_EMAIL` -> Overview, Students, Activity, Staff, Import, and Settings load with zero CORS/network errors.
+2. **SPA Refresh Check:** Open `<frontend-url>/journey`, `<frontend-url>/staff`, and `<frontend-url>/admin` directly (and refresh `F5`) — all must serve the React app without a `404`.
+3. **Admin Smoke Test:** Sign in on `<frontend-url>/login` with `SEED_ADMIN_EMAIL` -> Overview, Students, Activity, Staff, Import, and Settings load with zero CORS/network errors.
 4. **Staff Smoke Test:** Sign in as one seeded staff account -> `/staff` loads its assigned stage queue.
-5. **Student Smoke Test:** Enter a verified/imported student's CAP number + last 4 mobile digits on `<vercel-url>/` -> `/journey` loads with the 10-stage route and `Need help?`. (Do not leave fake test journeys behind on a live admission database.)
+5. **Student Smoke Test:** Enter a verified/imported student's CAP number + last 4 mobile digits on `<frontend-url>/` -> `/journey` loads with the 10-stage route and `Need help?`. (Do not leave fake test journeys behind on a live admission database.)
 
 ---
 
@@ -154,8 +157,8 @@ Use the **direct** Neon URL (`DIRECT_URL`, not the `-pooler` URL) for `pg_dump` 
 
 ## 8. Rollback
 
-- **Backend (Render):** In Render Dashboard -> **Deploys**, select the last healthy deployment and click **Rollback to this deploy**. Restore `FRONTEND_ORIGIN` or other env vars if a config change caused the failure.
-- **Frontend (Vercel):** In Vercel Dashboard -> **Deployments**, promote the previous working production deployment (or run `vercel rollback`).
+- **Backend (Render Web Service):** In Render Dashboard -> Web Service -> **Deploys**, select the last healthy deployment and click **Rollback to this deploy**. Restore `FRONTEND_ORIGIN` or other env vars if a config change caused the failure.
+- **Frontend (Render Static Site):** In Render Dashboard -> Static Site -> **Deploys**, select the last healthy deployment and redeploy/rollback to that commit.
 - **Database:** Prefer additive/forward schema fixes. If a destructive issue occurs, restore via Neon PITR/snapshot or `pg_restore` from your pre-deploy `pg_dump`.
 
 ---
