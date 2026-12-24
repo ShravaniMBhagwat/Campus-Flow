@@ -24,6 +24,7 @@ import { RouteLine } from "../ui/RouteLine.jsx";
 import { Skeleton } from "../ui/Skeleton.jsx";
 import { StatusBadge } from "../ui/StatusBadge.jsx";
 import { TrackingId } from "../ui/TrackingId.jsx";
+import { formatGenderLabel } from "../../lib/staffFormatters.js";
 
 function studentStatusBadge(status) {
   if (status === "completed") {
@@ -203,14 +204,6 @@ function ReadOnlyJourneyPanel({
                 <dl className="grid grid-cols-1 gap-2.5 rounded-control border border-border bg-surface-subtle p-3.5 text-xs sm:grid-cols-2">
                   <div>
                     <dt className="font-mono text-[11px] uppercase tracking-wider text-muted">
-                      Admission round
-                    </dt>
-                    <dd className="mt-0.5 font-medium text-ink">
-                      {detail.admissionRound}
-                    </dd>
-                  </div>
-                  <div>
-                    <dt className="font-mono text-[11px] uppercase tracking-wider text-muted">
                       Category
                     </dt>
                     <dd className="mt-0.5 font-medium text-ink">
@@ -219,7 +212,7 @@ function ReadOnlyJourneyPanel({
                   </div>
                   <div>
                     <dt className="font-mono text-[11px] uppercase tracking-wider text-muted">
-                      Admission category (SeatType)
+                      Admission Category
                     </dt>
                     <dd className="mt-0.5 font-mono text-ink">
                       {detail.admissionCategory || "—"}
@@ -227,22 +220,56 @@ function ReadOnlyJourneyPanel({
                   </div>
                   <div>
                     <dt className="font-mono text-[11px] uppercase tracking-wider text-muted">
-                      Fee category
+                      Gender
+                    </dt>
+                    <dd className="mt-0.5 font-medium text-ink">
+                      {formatGenderLabel(detail.gender)}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt className="font-mono text-[11px] uppercase tracking-wider text-muted">
+                      Merit No
+                    </dt>
+                    <dd className="mt-0.5 font-mono tabular-nums text-ink">
+                      {detail.meritNo !== null && detail.meritNo !== undefined
+                        ? detail.meritNo
+                        : "—"}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt className="font-mono text-[11px] uppercase tracking-wider text-muted">
+                      Merit %
+                    </dt>
+                    <dd className="mt-0.5 font-mono tabular-nums text-ink">
+                      {detail.meritPercent !== null &&
+                      detail.meritPercent !== undefined
+                        ? `${detail.meritPercent}%`
+                        : "—"}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt className="font-mono text-[11px] uppercase tracking-wider text-muted">
+                      Admission Round
+                    </dt>
+                    <dd className="mt-0.5 font-medium text-ink">
+                      {detail.admissionRound || "—"}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt className="font-mono text-[11px] uppercase tracking-wider text-muted">
+                      Fee Category
                     </dt>
                     <dd className="mt-0.5 font-medium text-ink">
                       {detail.feeSummary?.selected ? detail.feeSummary.name : "To be confirmed"}
                     </dd>
                   </div>
-                  {(detail.meritNo !== null || detail.meritPercent !== null || detail.gender || detail.technical || detail.deptCode) && (
+                  {(detail.technical || detail.deptCode) && (
                     <div>
                       <dt className="font-mono text-[11px] uppercase tracking-wider text-muted">
-                        Merit / Candidate info
+                        Technical / Dept Code
                       </dt>
                       <dd className="mt-0.5 font-mono text-ink">
                         {[
-                          detail.meritNo !== null && detail.meritNo !== undefined ? `Merit #${detail.meritNo}` : null,
-                          detail.meritPercent !== null && detail.meritPercent !== undefined ? `${detail.meritPercent}%` : null,
-                          detail.gender ? `Gender: ${detail.gender}` : null,
                           detail.technical ? `Tech: ${detail.technical}` : null,
                           detail.deptCode ? `Dept: ${detail.deptCode}` : null,
                         ]

@@ -76,6 +76,10 @@ export async function authenticateStudent(req, res, next) {
             name: true,
             course: true,
             admissionCategory: true,
+            gender: true,
+            meritNo: true,
+            meritPercent: true,
+            admissionRound: true,
             departmentId: true,
             department: {
               select: {

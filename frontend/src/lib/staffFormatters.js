@@ -72,3 +72,11 @@ export function maskMobileLast2(mobile) {
   const last2 = digits.slice(-2);
   return `${"•".repeat(Math.max(6, digits.length - 2))}${last2}`;
 }
+
+export function formatGenderLabel(value) {
+  const normalized = String(value || "").trim().toLowerCase();
+  if (!normalized) return "—";
+  if (normalized === "m" || normalized === "male") return "Male";
+  if (normalized === "f" || normalized === "female") return "Female";
+  return String(value).trim();
+}

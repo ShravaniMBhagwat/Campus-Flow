@@ -19,6 +19,7 @@ import { Select } from "../ui/Select.jsx";
 import { Skeleton } from "../ui/Skeleton.jsx";
 import { StatusBadge } from "../ui/StatusBadge.jsx";
 import { TrackingId } from "../ui/TrackingId.jsx";
+import { formatGenderLabel } from "../../lib/staffFormatters.js";
 
 function formatHistoryAction(entry) {
   if (entry.action === "STAGE_COMPLETED") {
@@ -337,14 +338,6 @@ export function StudentDetailPanel({
               <dl className="grid grid-cols-1 gap-2 rounded-control border border-border bg-surface-subtle p-3.5 text-xs sm:grid-cols-2">
                 <div>
                   <dt className="font-mono text-[11px] uppercase tracking-wider text-muted">
-                    Admission round
-                  </dt>
-                  <dd className="mt-0.5 font-medium text-ink">
-                    {student.admissionRound}
-                  </dd>
-                </div>
-                <div>
-                  <dt className="font-mono text-[11px] uppercase tracking-wider text-muted">
                     Category
                   </dt>
                   <dd className="mt-0.5 font-medium text-ink">
@@ -353,7 +346,7 @@ export function StudentDetailPanel({
                 </div>
                 <div>
                   <dt className="font-mono text-[11px] uppercase tracking-wider text-muted">
-                    Admission category (SeatType)
+                    Admission Category
                   </dt>
                   <dd className="mt-0.5 font-mono text-ink">
                     {student.admissionCategory || "—"}
@@ -361,32 +354,49 @@ export function StudentDetailPanel({
                 </div>
                 <div>
                   <dt className="font-mono text-[11px] uppercase tracking-wider text-muted">
-                    Fee category
+                    Gender
+                  </dt>
+                  <dd className="mt-0.5 font-medium text-ink">
+                    {formatGenderLabel(student.gender)}
+                  </dd>
+                </div>
+                <div>
+                  <dt className="font-mono text-[11px] uppercase tracking-wider text-muted">
+                    Merit No
+                  </dt>
+                  <dd className="mt-0.5 font-mono tabular-nums text-ink">
+                    {student.meritNo !== null && student.meritNo !== undefined
+                      ? student.meritNo
+                      : "—"}
+                  </dd>
+                </div>
+                <div>
+                  <dt className="font-mono text-[11px] uppercase tracking-wider text-muted">
+                    Merit %
+                  </dt>
+                  <dd className="mt-0.5 font-mono tabular-nums text-ink">
+                    {student.meritPercent !== null &&
+                    student.meritPercent !== undefined
+                      ? `${student.meritPercent}%`
+                      : "—"}
+                  </dd>
+                </div>
+                <div>
+                  <dt className="font-mono text-[11px] uppercase tracking-wider text-muted">
+                    Admission Round
+                  </dt>
+                  <dd className="mt-0.5 font-medium text-ink">
+                    {student.admissionRound || "—"}
+                  </dd>
+                </div>
+                <div>
+                  <dt className="font-mono text-[11px] uppercase tracking-wider text-muted">
+                    Fee Category
                   </dt>
                   <dd className="mt-0.5 font-medium text-ink">
                     {student.feeCategoryName || "To be confirmed"}
                   </dd>
                 </div>
-                {(student.gender || student.meritNo !== null) && (
-                  <div>
-                    <dt className="font-mono text-[11px] uppercase tracking-wider text-muted">
-                      Gender / Merit
-                    </dt>
-                    <dd className="mt-0.5 font-mono text-ink">
-                      {[
-                        student.gender ? `Gender: ${student.gender}` : null,
-                        student.meritNo !== null && student.meritNo !== undefined
-                          ? `Merit #${student.meritNo}`
-                          : null,
-                        student.meritPercent !== null && student.meritPercent !== undefined
-                          ? `${student.meritPercent}%`
-                          : null,
-                      ]
-                        .filter(Boolean)
-                        .join(" · ") || "—"}
-                    </dd>
-                  </div>
-                )}
                 <div>
                   <dt className="font-mono text-[11px] uppercase tracking-wider text-muted">
                     Mobile (detail only)

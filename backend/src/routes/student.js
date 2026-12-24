@@ -275,6 +275,12 @@ router.get(
       journey.journeyStages,
     );
 
+    const meritPercent =
+      admittedStudent.meritPercent !== null &&
+      admittedStudent.meritPercent !== undefined
+        ? Number(admittedStudent.meritPercent)
+        : null;
+
     return res.json({
       trackingId: journey.trackingId,
       student: {
@@ -283,9 +289,17 @@ router.get(
         departmentName: admittedStudent.department.name,
         categoryName,
         admissionCategory: admittedStudent.admissionCategory ?? null,
+        gender: admittedStudent.gender ?? null,
+        meritNo: admittedStudent.meritNo ?? null,
+        meritPercent,
+        admissionRound: admittedStudent.admissionRound ?? null,
       },
       categoryName,
       admissionCategory: admittedStudent.admissionCategory ?? null,
+      gender: admittedStudent.gender ?? null,
+      meritNo: admittedStudent.meritNo ?? null,
+      meritPercent,
+      admissionRound: admittedStudent.admissionRound ?? null,
       feeSummary: buildFeeSummary(journey.feeCategory),
       categoryConfirmed,
       documents,

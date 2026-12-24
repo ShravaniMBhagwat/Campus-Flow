@@ -2,6 +2,7 @@ import "dotenv/config";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient } from "@prisma/client";
 import bcrypt from "bcrypt";
+import { buildDummyStudentFields } from "./dummyStudentFields.js";
 
 const args = new Set(process.argv.slice(2));
 const isProdSeed =
@@ -452,8 +453,6 @@ const LAST_NAMES = [
   "Iyer",
 ];
 
-const ROUNDS = ["Dummy Round 1", "Dummy Round 2", "Dummy Round 3"];
-
 async function main() {
   const adminPasswordHash = await bcrypt.hash(adminPassword, 10);
   const staffPasswordHash = await bcrypt.hash(staffPassword, 10);
@@ -582,6 +581,11 @@ async function main() {
   // 7. Dummy students (only in dev/test or when explicitly requested via flag/env)
   if (seedDummyStudents) {
     const categoryBlock200 = buildCategoryBlock200();
+    const existingMerits = await prisma.admittedStudent.findMany({
+      where: { meritNo: { not: null } },
+      select: { meritNo: true },
+    });
+    const usedMeritNos = new Set(existingMerits.map((row) => row.meritNo));
     const students = [];
     let counter = 1;
     for (const dept of departments) {
@@ -592,7 +596,12 @@ async function main() {
           LAST_NAMES[Math.floor((counter - 1) / FIRST_NAMES.length) % LAST_NAMES.length];
         const categoryName = categoryBlock200[(counter - 1) % 200];
         const category = categoryByName.get(categoryName);
-        const admissionRound = ROUNDS[(counter - 1) % ROUNDS.length];
+        const dummyFields = buildDummyStudentFields({
+          counter,
+          categoryName,
+          department: dept,
+          usedMeritNos,
+        });
 
         students.push({
           capNumber,
@@ -600,7 +609,13 @@ async function main() {
           course: "B.Tech",
           departmentId: dept.id,
           categoryId: category.id,
-          admissionRound,
+          admissionRound: dummyFields.admissionRound,
+          admissionCategory: dummyFields.admissionCategory,
+          meritNo: dummyFields.meritNo,
+          meritPercent: dummyFields.meritPercent,
+          gender: dummyFields.gender,
+          technical: dummyFields.technical,
+          deptCode: dummyFields.deptCode,
           mobile: `900000${String(counter).padStart(4, "0")}`,
           email: `student${String(counter).padStart(4, "0")}@example.com`,
         });

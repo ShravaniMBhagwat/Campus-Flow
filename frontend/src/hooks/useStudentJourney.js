@@ -119,6 +119,11 @@ function normalizeJourneyPayload(payload) {
       categoryName: payload.categoryName ?? payload.student?.categoryName ?? null,
       admissionCategory:
         payload.admissionCategory ?? payload.student?.admissionCategory ?? null,
+      gender: payload.gender ?? payload.student?.gender ?? null,
+      meritNo: payload.meritNo ?? payload.student?.meritNo ?? null,
+      meritPercent: payload.meritPercent ?? payload.student?.meritPercent ?? null,
+      admissionRound:
+        payload.admissionRound ?? payload.student?.admissionRound ?? null,
       trackingId: payload.trackingId || "",
     },
     feeSummary: payload.feeSummary || null,

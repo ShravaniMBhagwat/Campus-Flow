@@ -20,6 +20,7 @@ import { SectionTitle } from "../ui/SectionTitle.jsx";
 import { Skeleton } from "../ui/Skeleton.jsx";
 import { StatusBadge } from "../ui/StatusBadge.jsx";
 import { TrackingId } from "../ui/TrackingId.jsx";
+import { formatGenderLabel } from "../../lib/staffFormatters.js";
 import { DocumentChecklist, resolveChecklistItems } from "./DocumentChecklist.jsx";
 
 function SegmentedStageBar({ currentStage, completed, stageName }) {
@@ -352,29 +353,75 @@ export function StudentJourneyView({
                   </p>
                 </div>
 
-                <div className="space-y-2.5">
+                <div className="space-y-3">
                   <TrackingId
                     value={student.trackingId}
                     className="max-w-full"
                   />
-                  {student.categoryName && (
-                    <div className="space-y-0.5">
-                      <p className="font-mono text-[11px] uppercase tracking-wider text-muted">
-                        Category: {student.categoryName}
-                      </p>
-                      {!categoryConfirmed && (
-                        <p className="text-xs text-muted">
-                          From your admission record. Staff will confirm it at
-                          Reception.
-                        </p>
-                      )}
+
+                  <dl className="grid grid-cols-2 gap-2.5 rounded-control border border-border bg-surface-subtle p-3 text-xs">
+                    {student.categoryName && (
+                      <div className="col-span-2 sm:col-span-1">
+                        <dt className="font-mono text-[11px] uppercase tracking-wider text-muted">
+                          Category
+                        </dt>
+                        <dd className="mt-0.5 font-medium text-ink">
+                          {student.categoryName}
+                        </dd>
+                        {!categoryConfirmed && (
+                          <dd className="mt-0.5 text-[11px] text-muted">
+                            From your admission record. Staff will confirm it at
+                            Reception.
+                          </dd>
+                        )}
+                      </div>
+                    )}
+                    <div className={student.categoryName ? "" : "col-span-2 sm:col-span-1"}>
+                      <dt className="font-mono text-[11px] uppercase tracking-wider text-muted">
+                        Admission Category
+                      </dt>
+                      <dd className="mt-0.5 font-mono text-ink">
+                        {student.admissionCategory || "—"}
+                      </dd>
                     </div>
-                  )}
-                  {student.admissionCategory && (
-                    <p className="font-mono text-[11px] uppercase tracking-wider text-muted">
-                      Admission category: {student.admissionCategory}
-                    </p>
-                  )}
+                    <div>
+                      <dt className="font-mono text-[11px] uppercase tracking-wider text-muted">
+                        Gender
+                      </dt>
+                      <dd className="mt-0.5 font-medium text-ink">
+                        {formatGenderLabel(student.gender)}
+                      </dd>
+                    </div>
+                    <div>
+                      <dt className="font-mono text-[11px] uppercase tracking-wider text-muted">
+                        Merit No
+                      </dt>
+                      <dd className="mt-0.5 font-mono tabular-nums text-ink">
+                        {student.meritNo !== null && student.meritNo !== undefined
+                          ? student.meritNo
+                          : "—"}
+                      </dd>
+                    </div>
+                    <div>
+                      <dt className="font-mono text-[11px] uppercase tracking-wider text-muted">
+                        Merit %
+                      </dt>
+                      <dd className="mt-0.5 font-mono tabular-nums text-ink">
+                        {student.meritPercent !== null &&
+                        student.meritPercent !== undefined
+                          ? `${student.meritPercent}%`
+                          : "—"}
+                      </dd>
+                    </div>
+                    <div className="col-span-2 sm:col-span-1">
+                      <dt className="font-mono text-[11px] uppercase tracking-wider text-muted">
+                        Admission Round
+                      </dt>
+                      <dd className="mt-0.5 font-medium text-ink">
+                        {student.admissionRound || "—"}
+                      </dd>
+                    </div>
+                  </dl>
                 </div>
 
                 <div className="border-t border-border pt-3.5">
