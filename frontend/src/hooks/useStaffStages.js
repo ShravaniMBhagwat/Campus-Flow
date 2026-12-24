@@ -89,6 +89,11 @@ export function useStaffStages() {
     [stages],
   );
 
+  const canEditFeeCategoryAnywhere = useMemo(
+    () => stages.some((s) => s.order === 7),
+    [stages],
+  );
+
   const retry = useCallback(() => {
     setReloadNonce((n) => n + 1);
   }, []);
@@ -100,6 +105,7 @@ export function useStaffStages() {
     setSelectedStageId,
     activeStage,
     canChangeCategoryAnywhere,
+    canEditFeeCategoryAnywhere,
     loading,
     error,
     retry,

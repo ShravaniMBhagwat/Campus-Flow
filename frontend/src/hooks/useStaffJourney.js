@@ -4,8 +4,10 @@ import {
   completeStaffStageRequest,
   correctStaffStageRequest,
   fetchStaffCategoriesRequest,
+  fetchStaffFeeCategoriesRequest,
   fetchStaffJourneyRequest,
   updateJourneyCategoryRequest,
+  updateJourneyFeeCategoryRequest,
 } from "../lib/api.js";
 import { formatIstDateTime } from "../lib/staffFormatters.js";
 
@@ -19,6 +21,7 @@ function isNetworkOrTimeoutError(err) {
 
 export function useStaffJourney({
   canLoadCategories = false,
+  canLoadFeeCategories = false,
   onStudentUnavailable,
   onRefreshQueue,
 } = {}) {
@@ -28,6 +31,7 @@ export function useStaffJourney({
   const [selectedTrackingId, setSelectedTrackingId] = useState(null);
   const [rawJourney, setRawJourney] = useState(null);
   const [categories, setCategories] = useState([]);
+  const [feeCategories, setFeeCategories] = useState([]);
   const [loadingDetail, setLoadingDetail] = useState(false);
   const [detailError, setDetailError] = useState("");
   const [submitting, setSubmitting] = useState(false);
@@ -48,6 +52,7 @@ export function useStaffJourney({
       setSelectedTrackingId(null);
       setRawJourney(null);
       setCategories([]);
+      setFeeCategories([]);
       setLoadingDetail(false);
       setDetailError("");
       setSubmitting(false);
@@ -78,6 +83,31 @@ export function useStaffJourney({
       controller.abort();
     };
   }, [isStaffAuthenticated, canLoadCategories]);
+
+  // Load active fee categories only when staff member handles Step 7.
+  useEffect(() => {
+    if (!isStaffAuthenticated || !canLoadFeeCategories) {
+      setFeeCategories([]);
+      return undefined;
+    }
+
+    const controller = new AbortController();
+    let active = true;
+
+    fetchStaffFeeCategoriesRequest({ signal: controller.signal })
+      .then((res) => {
+        if (!active) return;
+        setFeeCategories(Array.isArray(res?.feeCategories) ? res.feeCategories : []);
+      })
+      .catch(() => {
+        // Non-blocking fallback.
+      });
+
+    return () => {
+      active = false;
+      controller.abort();
+    };
+  }, [isStaffAuthenticated, canLoadFeeCategories]);
 
   const loadJourney = useCallback(
     async (trackingId, { silent = false } = {}) => {
@@ -348,6 +378,60 @@ export function useStaffJourney({
     [loadJourney],
   );
 
+  const updateFeeCategory = useCallback(
+    async ({ trackingId, feeCategoryId, feeCategoryName }) => {
+      setSubmitting(true);
+      try {
+        const res = await updateJourneyFeeCategoryRequest({
+          trackingId,
+          feeCategoryId,
+        });
+        await loadJourney(trackingId, { silent: true });
+        return {
+          ok: true,
+          changed: Boolean(res?.changed),
+          feeCategoryName: res?.feeCategory?.name || feeCategoryName,
+        };
+      } catch (err) {
+        if (err?.status === 401) {
+          return { ok: false, unauthorized: true };
+        }
+        if (err?.status === 409) {
+          await Promise.all([
+            onRefreshQueueRef.current?.(),
+            loadJourney(trackingId, { silent: true }),
+          ]);
+        }
+        if (isNetworkOrTimeoutError(err)) {
+          const [refetched] = await Promise.all([
+            loadJourney(trackingId, { silent: true }),
+            onRefreshQueueRef.current?.(),
+          ]);
+          if (refetched && refetched.feeCategoryName === feeCategoryName) {
+            return {
+              ok: true,
+              changed: true,
+              feeCategoryName: refetched.feeCategoryName,
+              resolvedViaRefetch: true,
+            };
+          }
+          return {
+            ok: false,
+            uncertain: true,
+            message: "We couldn't confirm that update. Showing the latest status.",
+          };
+        }
+        return {
+          ok: false,
+          message: err?.message || "Could not update fee category.",
+        };
+      } finally {
+        setSubmitting(false);
+      }
+    },
+    [loadJourney],
+  );
+
   const viewModel = useMemo(() => {
     if (!rawJourney) {
       return {
@@ -403,6 +487,15 @@ export function useStaffJourney({
       departmentName: rawJourney.department,
       category: rawJourney.categoryName ?? rawJourney.category ?? null,
       categoryConfirmed: Boolean(rawJourney.categoryConfirmed),
+      admissionCategory: rawJourney.admissionCategory ?? null,
+      meritNo: rawJourney.meritNo ?? null,
+      meritPercent: rawJourney.meritPercent ?? null,
+      gender: rawJourney.gender ?? null,
+      technical: rawJourney.technical ?? null,
+      deptCode: rawJourney.deptCode ?? null,
+      feeCategoryId: rawJourney.feeCategoryId ?? null,
+      feeCategoryName: rawJourney.feeCategoryName ?? null,
+      feeSummary: rawJourney.feeSummary || null,
       capNumber: rawJourney.capNumber,
       admissionRound: rawJourney.admissionRound,
       mobile: rawJourney.mobile,
@@ -443,6 +536,7 @@ export function useStaffJourney({
     selectedStudentHistory: viewModel.history,
     selectedDocuments: viewModel.documents,
     categories,
+    feeCategories,
     loadingDetail,
     detailError,
     submitting,
@@ -452,5 +546,6 @@ export function useStaffJourney({
     completeStage,
     correctStage,
     updateCategory,
+    updateFeeCategory,
   };
 }

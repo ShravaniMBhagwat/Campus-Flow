@@ -27,6 +27,7 @@ export function StaffQueueView({
   assignedStaff,
   departments = [],
   categories = [],
+  feeCategories = [],
   activeTab,
   waitingCount,
   completedCount,
@@ -48,6 +49,7 @@ export function StaffQueueView({
   selectedStudentHistory = [],
   selectedDocuments = null,
   canChangeCategory = false,
+  canEditFeeCategory = false,
   loading = false,
   error = false,
   errorMessage = "We could not retrieve student records for this verification stage.",
@@ -68,6 +70,7 @@ export function StaffQueueView({
   onRetry,
   onRetryDetail,
   onCategorySave,
+  onFeeCategorySave,
   onConfirmComplete,
   onConfirmCorrect,
   previewControls = null,
@@ -412,13 +415,16 @@ export function StaffQueueView({
             activeStage={activeStage}
             activeTab={activeTab}
             categories={categories}
+            feeCategories={feeCategories}
             canChangeCategory={canChangeCategory}
+            canEditFeeCategory={canEditFeeCategory}
             loading={detailLoading}
             error={detailError}
             submitting={submitting}
             onRetry={onRetryDetail}
             onClose={handleClosePanel}
             onCategorySave={onCategorySave}
+            onFeeCategorySave={onFeeCategorySave}
             onRequestComplete={() => {
               onClearDialogError?.();
               setConfirmOpen(true);

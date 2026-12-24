@@ -24,6 +24,7 @@ export default function StudentJourneyPage() {
   return (
     <StudentJourneyView
       student={journey?.student}
+      feeSummary={journey?.feeSummary || null}
       completed={journey?.completed || false}
       currentStageOrder={journey?.currentStageOrder || 1}
       activeStage={journey?.activeStage || null}

@@ -218,6 +218,26 @@ const CATEGORIES = [
   "OBC",
   "SBC",
   "EWS",
+  "SEBC",
+];
+
+// A.Y. 2025-26 fee schedule (tuition / development / other + mandatory 237 insurance).
+const FEE_CATEGORIES = [
+  { code: "OPEN_MANG_QUOTA", name: "OPEN / MANG. Quota", academicYear: "A.Y. 2025-26", tuitionFee: 141739, developmentFee: 21261, otherFee: 0, insuranceFee: 237, note: null, sortOrder: 1 },
+  { code: "OBC", name: "OBC", academicYear: "A.Y. 2025-26", tuitionFee: 70870, developmentFee: 21261, otherFee: 0, insuranceFee: 237, note: null, sortOrder: 2 },
+  { code: "EBC", name: "EBC", academicYear: "A.Y. 2025-26", tuitionFee: 70870, developmentFee: 21261, otherFee: 0, insuranceFee: 237, note: null, sortOrder: 3 },
+  { code: "EWS", name: "EWS", academicYear: "A.Y. 2025-26", tuitionFee: 70870, developmentFee: 21261, otherFee: 0, insuranceFee: 237, note: null, sortOrder: 4 },
+  { code: "SEBC", name: "SEBC", academicYear: "A.Y. 2025-26", tuitionFee: 70870, developmentFee: 21261, otherFee: 0, insuranceFee: 237, note: null, sortOrder: 5 },
+  { code: "OBC_GIRLS", name: "OBC (For Girls)", academicYear: "A.Y. 2025-26", tuitionFee: 0, developmentFee: 21261, otherFee: 0, insuranceFee: 237, note: "eligible students only, as per Government GR", sortOrder: 6 },
+  { code: "EBC_GIRLS", name: "EBC (For Girls)", academicYear: "A.Y. 2025-26", tuitionFee: 0, developmentFee: 21261, otherFee: 0, insuranceFee: 237, note: "eligible students only, as per Government GR", sortOrder: 7 },
+  { code: "EWS_GIRLS", name: "EWS (For Girls)", academicYear: "A.Y. 2025-26", tuitionFee: 0, developmentFee: 21261, otherFee: 0, insuranceFee: 237, note: "eligible students only, as per Government GR", sortOrder: 8 },
+  { code: "SEBC_GIRLS", name: "SEBC (For Girls)", academicYear: "A.Y. 2025-26", tuitionFee: 0, developmentFee: 21261, otherFee: 0, insuranceFee: 237, note: "eligible students only, as per Government GR", sortOrder: 9 },
+  { code: "TFWS", name: "TFWS", academicYear: "A.Y. 2025-26", tuitionFee: 0, developmentFee: 21261, otherFee: 0, insuranceFee: 237, note: null, sortOrder: 10 },
+  { code: "VJNT", name: "VJNT", academicYear: "A.Y. 2025-26", tuitionFee: 0, developmentFee: 21261, otherFee: 0, insuranceFee: 237, note: null, sortOrder: 11 },
+  { code: "SBC", name: "SBC", academicYear: "A.Y. 2025-26", tuitionFee: 0, developmentFee: 21261, otherFee: 0, insuranceFee: 237, note: null, sortOrder: 12 },
+  { code: "SC", name: "SC", academicYear: "A.Y. 2025-26", tuitionFee: 0, developmentFee: 0, otherFee: 0, insuranceFee: 237, note: null, sortOrder: 13 },
+  { code: "ST", name: "ST", academicYear: "A.Y. 2025-26", tuitionFee: 0, developmentFee: 0, otherFee: 0, insuranceFee: 237, note: null, sortOrder: 14 },
+  { code: "JK_QUOTA", name: "J&K Quota", academicYear: "A.Y. 2025-26", tuitionFee: 15000, developmentFee: 5000, otherFee: 4000, insuranceFee: 237, note: null, sortOrder: 15 },
 ];
 
 // Exact counts per 200-student block (1,200 students = 6 identical blocks):
@@ -273,9 +293,10 @@ const RESERVED_CASTE_CATEGORIES = [
   "NT-D",
   "OBC",
   "SBC",
+  "SEBC",
 ];
 
-const NCL_CATEGORIES = ["VJ/DT", "NT-A", "NT-B", "NT-C", "NT-D", "OBC", "SBC"];
+const NCL_CATEGORIES = ["VJ/DT", "NT-A", "NT-B", "NT-C", "NT-D", "OBC", "SBC", "SEBC"];
 
 const DOCUMENT_ITEMS = [
   // Admission checklist - applies to all categories
@@ -672,6 +693,15 @@ async function main() {
     await prisma.categoryDocument.createMany({
       data: linksToCreate,
       skipDuplicates: true,
+    });
+  }
+
+  // 9. Fee categories (A.Y. 2025-26) in both dev and production (never overwrite existing rows)
+  for (const fee of FEE_CATEGORIES) {
+    await prisma.feeCategory.upsert({
+      where: { code: fee.code },
+      update: {},
+      create: fee,
     });
   }
 

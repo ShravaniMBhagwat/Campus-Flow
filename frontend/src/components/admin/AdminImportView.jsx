@@ -19,12 +19,17 @@ import { Select } from "../ui/Select.jsx";
 import { StatusBadge } from "../ui/StatusBadge.jsx";
 
 const MAX_BYTES = 5 * 1024 * 1024;
-const REQUIRED_HEADERS = [
-  "Student Name",
-  "CAP Admission Number",
-  "Course",
-  "Branch",
+const MERIT_HEADERS = [
+  "MeritNo",
+  "Merit %",
+  "Application ID",
+  "Name of the Candidate",
+  "Gender",
+  "Technical",
   "Category",
+  "SeatType",
+  "Dept Code",
+  "Department",
   "Admission Round",
   "Mobile Number",
   "Email ID",
@@ -173,10 +178,15 @@ export function AdminImportView({
           <MonoTag variant="info">CSV / XLSX</MonoTag>
         </div>
 
-        <div className="rounded-control border border-border bg-surface-subtle p-3 text-xs text-muted">
-          <p className="font-semibold text-ink">Required columns (exact header names):</p>
-          <p className="mt-1 font-mono text-[11px] leading-relaxed text-ink">
-            {REQUIRED_HEADERS.join(" · ")}
+        <div className="rounded-control border border-border bg-surface-subtle p-3 text-xs text-muted space-y-1.5">
+          <p className="font-semibold text-ink">
+            Accepted formats (merit list or standard 8-column roster):
+          </p>
+          <p className="font-mono text-[11px] leading-relaxed text-ink">
+            Merit list: {MERIT_HEADERS.join(" · ")}
+          </p>
+          <p className="font-mono text-[11px] leading-relaxed text-muted">
+            Standard: Student Name · CAP Admission Number · Course · Branch · Category · Admission Round · Mobile Number · Email ID
           </p>
         </div>
 

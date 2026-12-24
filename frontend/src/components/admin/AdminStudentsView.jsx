@@ -2,6 +2,7 @@ import {
   ArrowLeft,
   ChevronLeft,
   ChevronRight,
+  Download,
   Eye,
   Mail,
   Phone,
@@ -14,6 +15,7 @@ import { ADMISSION_STAGES } from "../../data/stages.js";
 import { Button } from "../ui/Button.jsx";
 import { DataTable } from "../ui/DataTable.jsx";
 import { ErrorState } from "../ui/ErrorState.jsx";
+import { FeeBreakdownCard } from "../ui/FeeBreakdownCard.jsx";
 import { FilterBar } from "../ui/FilterBar.jsx";
 import { ModalDialog } from "../ui/ModalDialog.jsx";
 import { MonoTag } from "../ui/MonoTag.jsx";
@@ -35,7 +37,7 @@ function studentStatusBadge(status) {
 
 function historyVariant(action) {
   if (action === "STAGE_RESET") return "danger";
-  if (action === "CATEGORY_CHANGED") return "info";
+  if (action === "CATEGORY_CHANGED" || action === "FEE_CATEGORY_CHANGED") return "info";
   return "live";
 }
 
@@ -50,6 +52,9 @@ function historySummary(entry) {
   }
   if (entry.action === "CATEGORY_CHANGED") {
     return `Category: ${entry.previousValue || "None"} → ${entry.newValue}`;
+  }
+  if (entry.action === "FEE_CATEGORY_CHANGED") {
+    return `Fee Category: ${entry.previousValue || "Unselected"} → ${entry.newValue}`;
   }
   return entry.action;
 }
@@ -113,8 +118,15 @@ function ReadOnlyJourneyPanel({
   if (!open) return null;
 
   const content = (
-    <div ref={panelRef} className="flex h-full flex-col bg-surface text-ink">
-      <div className="flex items-start justify-between gap-3 border-b border-border px-5 py-4">
+    <div
+      ref={panelRef}
+      className={
+        isMobileViewport
+          ? "flex h-full min-h-0 flex-col bg-surface text-ink"
+          : "flex min-h-0 max-h-[calc(100vh-6.5rem)] flex-col bg-surface text-ink"
+      }
+    >
+      <div className="flex shrink-0 items-start justify-between gap-3 border-b border-border px-5 py-4">
         <div className="min-w-0 flex-1 space-y-1">
           {isMobileViewport && (
             <button
@@ -164,7 +176,7 @@ function ReadOnlyJourneyPanel({
         )}
       </div>
 
-      <div className="flex-1 overflow-y-auto p-5 space-y-5">
+      <div className="min-h-0 flex-1 overflow-y-auto p-5 space-y-5">
         {loading && !detail ? (
           <div className="space-y-4">
             <Skeleton className="h-24 w-full" />
@@ -207,6 +219,40 @@ function ReadOnlyJourneyPanel({
                   </div>
                   <div>
                     <dt className="font-mono text-[11px] uppercase tracking-wider text-muted">
+                      Admission category (SeatType)
+                    </dt>
+                    <dd className="mt-0.5 font-mono text-ink">
+                      {detail.admissionCategory || "—"}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt className="font-mono text-[11px] uppercase tracking-wider text-muted">
+                      Fee category
+                    </dt>
+                    <dd className="mt-0.5 font-medium text-ink">
+                      {detail.feeSummary?.selected ? detail.feeSummary.name : "To be confirmed"}
+                    </dd>
+                  </div>
+                  {(detail.meritNo !== null || detail.meritPercent !== null || detail.gender || detail.technical || detail.deptCode) && (
+                    <div>
+                      <dt className="font-mono text-[11px] uppercase tracking-wider text-muted">
+                        Merit / Candidate info
+                      </dt>
+                      <dd className="mt-0.5 font-mono text-ink">
+                        {[
+                          detail.meritNo !== null && detail.meritNo !== undefined ? `Merit #${detail.meritNo}` : null,
+                          detail.meritPercent !== null && detail.meritPercent !== undefined ? `${detail.meritPercent}%` : null,
+                          detail.gender ? `Gender: ${detail.gender}` : null,
+                          detail.technical ? `Tech: ${detail.technical}` : null,
+                          detail.deptCode ? `Dept: ${detail.deptCode}` : null,
+                        ]
+                          .filter(Boolean)
+                          .join(" · ")}
+                      </dd>
+                    </div>
+                  )}
+                  <div>
+                    <dt className="font-mono text-[11px] uppercase tracking-wider text-muted">
                       Mobile (masked)
                     </dt>
                     <dd className="mt-0.5 flex items-center gap-1.5 font-mono text-ink">
@@ -240,6 +286,10 @@ function ReadOnlyJourneyPanel({
                     </dd>
                   </div>
                 </dl>
+              </section>
+
+              <section aria-label="Fee breakdown" className="space-y-2.5">
+                <FeeBreakdownCard feeSummary={detail.feeSummary} compact />
               </section>
 
               <section aria-label="Ten-stage timeline" className="space-y-3">
@@ -328,7 +378,7 @@ function ReadOnlyJourneyPanel({
         role="dialog"
         aria-modal="true"
         aria-label={label}
-        className="fixed inset-0 z-40 overflow-hidden bg-surface lg:hidden"
+        className="fixed inset-0 z-40 flex flex-col overflow-hidden bg-surface lg:hidden"
       >
         {content}
       </div>
@@ -380,6 +430,8 @@ export function AdminStudentsView({
   onRetryDetail,
   unlocking = false,
   onUnlockStudent = null,
+  exporting = false,
+  onExportCsv = null,
 }) {
   const [unlockTarget, setUnlockTarget] = useState(null);
   const [unlockError, setUnlockError] = useState("");
@@ -434,23 +486,84 @@ export function AdminStudentsView({
 
   const columns = [
     {
-      key: "trackingId",
-      label: "Tracking ID",
-      sortable: true,
+      key: "meritNo",
+      label: "MeritNo",
       mono: true,
       render: (row) => (
-        <span className="whitespace-nowrap">{row.trackingId || "—"}</span>
+        <span className="whitespace-nowrap">{row.meritNo ?? "—"}</span>
+      ),
+    },
+    {
+      key: "meritPercent",
+      label: "Merit %",
+      mono: true,
+      render: (row) => (
+        <span className="whitespace-nowrap">
+          {row.meritPercent !== null && row.meritPercent !== undefined
+            ? Number(row.meritPercent).toFixed(2)
+            : "—"}
+        </span>
+      ),
+    },
+    {
+      key: "capNumber",
+      label: "Application ID",
+      mono: true,
+      render: (row) => (
+        <span className="whitespace-nowrap">{row.capNumber || "—"}</span>
       ),
     },
     {
       key: "name",
-      label: "Student",
+      label: "Name of the Candidate",
       sortable: true,
       render: (row) => (
         <div className="min-w-0">
-          <p className="font-medium text-ink">{row.name}</p>
-          <p className="text-xs text-muted lg:hidden">{row.departmentCode}</p>
+          <p className="font-medium text-ink whitespace-nowrap">{row.name}</p>
         </div>
+      ),
+    },
+    {
+      key: "gender",
+      label: "Gender",
+      mono: true,
+      render: (row) => (
+        <span className="whitespace-nowrap">{row.gender || "—"}</span>
+      ),
+    },
+    {
+      key: "technical",
+      label: "Technical",
+      mono: true,
+      render: (row) => (
+        <span className="whitespace-nowrap">{row.technical || "—"}</span>
+      ),
+    },
+    {
+      key: "categoryName",
+      label: "Category",
+      render: (row) => (
+        <span className="whitespace-nowrap text-sm text-ink">
+          {row.categoryName || "—"}
+        </span>
+      ),
+    },
+    {
+      key: "admissionCategory",
+      label: "SeatType",
+      mono: true,
+      render: (row) => (
+        <span className="whitespace-nowrap text-xs text-ink">
+          {row.admissionCategory || "—"}
+        </span>
+      ),
+    },
+    {
+      key: "deptCode",
+      label: "Dept Code",
+      mono: true,
+      render: (row) => (
+        <span className="whitespace-nowrap">{row.deptCode || "—"}</span>
       ),
     },
     {
@@ -463,12 +576,30 @@ export function AdminStudentsView({
       ),
     },
     {
-      key: "categoryName",
-      label: "Category",
+      key: "admissionRound",
+      label: "Admission Round",
       render: (row) => (
-        <span className="whitespace-nowrap text-sm text-ink">
-          {row.categoryName || "—"}
+        <span className="whitespace-nowrap text-xs text-ink">
+          {row.admissionRound || "—"}
         </span>
+      ),
+    },
+    {
+      key: "feeCategoryName",
+      label: "Fee Category",
+      render: (row) => (
+        <span className="whitespace-nowrap text-xs text-ink">
+          {row.feeCategoryName || "To be confirmed"}
+        </span>
+      ),
+    },
+    {
+      key: "trackingId",
+      label: "Tracking ID",
+      sortable: true,
+      mono: true,
+      render: (row) => (
+        <span className="whitespace-nowrap">{row.trackingId || "—"}</span>
       ),
     },
     {
@@ -575,6 +706,21 @@ export function AdminStudentsView({
             )}
           </div>
         }
+        actions={
+          onExportCsv && (
+            <Button
+              type="button"
+              variant="secondary"
+              size="sm"
+              loading={exporting}
+              disabled={loading || exporting}
+              onClick={onExportCsv}
+            >
+              <Download size={15} strokeWidth={1.75} aria-hidden="true" />
+              <span>Export CSV</span>
+            </Button>
+          )
+        }
       />
 
       <FilterBar
@@ -673,7 +819,7 @@ export function AdminStudentsView({
               rowKey="rowKey"
               loading={loading}
               compact={panelOpen}
-              minWidthClass="min-w-[780px]"
+              minWidthClass="min-w-[1280px]"
               sort={controlledSort}
               onSortChange={handleTableSort}
               selectedRowKey={selectedTrackingId}

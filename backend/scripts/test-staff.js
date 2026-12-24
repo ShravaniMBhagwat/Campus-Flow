@@ -152,6 +152,7 @@ async function main() {
     });
 
     const studentTokenA = enterA.data?.token;
+    const studentTokenB = enterB.data?.token;
     const tA = enterA.data?.trackingId;
     const tB = enterB.data?.trackingId;
     const tC = enterC.data?.trackingId;
@@ -456,8 +457,8 @@ async function main() {
       `origLogs=${origCompletedCount}, resetLogs=${resetEntries.length}, eventId=${Boolean(correct2Res.data?.correctionEventId)}`,
     );
 
-    // 14. Complete tB all the way through Stage 10, validating Stage 8 receipt number rules
-    for (let ord = 1; ord <= 7; ord += 1) {
+    // 14. Complete tB sequentially through Stage 10, enforcing Stage 7 Fee Category + Stage 8 receipt rules
+    for (let ord = 1; ord <= 6; ord += 1) {
       const r = await request(
         baseUrl,
         `/api/staff/journeys/${tB}/stages/${stagesByOrder[ord].id}/complete`,
@@ -467,6 +468,77 @@ async function main() {
         throw new Error(`Failed tB stage ${ord}: ${r.status}`);
       }
     }
+
+    const [feeListRes, stuBeforeFee, staffBeforeFee, s7MissingFee, nonStage7PatchFee] = await Promise.all([
+      request(baseUrl, "/api/staff/fee-categories", { token: staffTokens[7] }),
+      request(baseUrl, "/api/student/journey", { token: studentTokenB }),
+      request(baseUrl, `/api/staff/journeys/${tB}`, { token: staffTokens[7] }),
+      request(baseUrl, `/api/staff/journeys/${tB}/stages/${stagesByOrder[7].id}/complete`, {
+        method: "POST",
+        token: staffTokens[7],
+        body: {},
+      }),
+      request(baseUrl, `/api/staff/journeys/${tB}/fee-category`, {
+        method: "PATCH",
+        token: staffTokens[1],
+        body: { feeCategoryId: 1 },
+      }),
+    ]);
+    const feeList = feeListRes.data?.feeCategories || [];
+    const obcFee = feeList.find((f) => f.code === "OBC") || feeList[0];
+    const openFee = feeList.find((f) => f.code === "OPEN_MANG_QUOTA") || feeList[1] || feeList[0];
+    const setFee1 = await request(baseUrl, `/api/staff/journeys/${tB}/fee-category`, {
+      method: "PATCH",
+      token: staffTokens[7],
+      body: { feeCategoryId: openFee.id },
+    });
+    const setFee2 = await request(baseUrl, `/api/staff/journeys/${tB}/fee-category`, {
+      method: "PATCH",
+      token: staffTokens[7],
+      body: { feeCategoryId: obcFee.id },
+    });
+    const [stuAfterFee, staffAfterFee, feeLogsCount] = await Promise.all([
+      request(baseUrl, "/api/student/journey", { token: studentTokenB }),
+      request(baseUrl, `/api/staff/journeys/${tB}`, { token: staffTokens[7] }),
+      prisma.activityLog.count({
+        where: { journey: { trackingId: tB }, action: "FEE_CATEGORY_CHANGED" },
+      }),
+    ]);
+    const s7CompleteOk = await request(
+      baseUrl,
+      `/api/staff/journeys/${tB}/stages/${stagesByOrder[7].id}/complete`,
+      { method: "POST", token: staffTokens[7], body: {} },
+    );
+    const feeLockedAfterComplete = await request(
+      baseUrl,
+      `/api/staff/journeys/${tB}/fee-category`,
+      {
+        method: "PATCH",
+        token: staffTokens[7],
+        body: { feeCategoryId: openFee.id },
+      },
+    );
+    record(
+      "Stage 7 Fee Category required, editable only while PENDING, logged, and shown with 237 insurance",
+      feeList.length === 15 &&
+        stuBeforeFee.data?.feeSummary?.selected === false &&
+        stuBeforeFee.data?.feeSummary?.statusText === "To be confirmed" &&
+        staffBeforeFee.data?.feeSummary?.selected === false &&
+        s7MissingFee.status === 400 &&
+        s7MissingFee.data?.error?.code === "FEE_CATEGORY_REQUIRED" &&
+        nonStage7PatchFee.status === 403 &&
+        setFee1.status === 200 &&
+        setFee2.status === 200 &&
+        feeLogsCount === 2 &&
+        stuAfterFee.data?.feeSummary?.selected === true &&
+        stuAfterFee.data?.feeSummary?.insuranceFee === 237 &&
+        stuAfterFee.data?.feeSummary?.totalPayable === obcFee.totalPayable &&
+        staffAfterFee.data?.feeCategoryId === obcFee.id &&
+        s7CompleteOk.status === 200 &&
+        feeLockedAfterComplete.status === 409 &&
+        feeLockedAfterComplete.data?.error?.code === "STAGE_NOT_PENDING",
+      `fees=${feeList.length}, missing=${s7MissingFee.status}, logs=${feeLogsCount}, locked=${feeLockedAfterComplete.status}`,
+    );
 
     const s8MissingRef = await request(
       baseUrl,

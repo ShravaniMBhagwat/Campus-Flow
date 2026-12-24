@@ -6,6 +6,7 @@ import { env } from "../config/env.js";
 import { signStudentToken } from "../lib/jwt.js";
 import { isValidCapNumber, normalizeCapNumber } from "../lib/capNumber.js";
 import { getChecklistsForCategory, isCategoryConfirmed } from "../lib/checklists.js";
+import { buildFeeSummary } from "../lib/fees.js";
 import { prisma } from "../lib/prisma.js";
 import { authenticateStudent } from "../middleware/authenticateStudent.js";
 import { studentJourneyRateLimiter } from "../middleware/rateLimiters.js";
@@ -281,8 +282,11 @@ router.get(
         course: admittedStudent.course,
         departmentName: admittedStudent.department.name,
         categoryName,
+        admissionCategory: admittedStudent.admissionCategory ?? null,
       },
       categoryName,
+      admissionCategory: admittedStudent.admissionCategory ?? null,
+      feeSummary: buildFeeSummary(journey.feeCategory),
       categoryConfirmed,
       documents,
       status: journey.status,

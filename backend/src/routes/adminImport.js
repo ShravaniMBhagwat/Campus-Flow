@@ -150,23 +150,35 @@ router.post("/students/import", handleSingleFileUpload, async (req, res, next) =
             toUpdate.push({
               id: existing.id,
               name: row.name,
-              course: row.course,
+              course: row.course ?? null,
               departmentId: row.departmentId,
               categoryId: row.categoryId,
               admissionRound: row.admissionRound,
               mobile: row.mobile,
               email: row.email,
+              admissionCategory: row.admissionCategory ?? null,
+              meritNo: row.meritNo ?? null,
+              meritPercent: row.meritPercent ?? null,
+              gender: row.gender ?? null,
+              technical: row.technical ?? null,
+              deptCode: row.deptCode ?? null,
             });
           } else {
             toCreate.push({
               name: row.name,
               capNumber: row.capNumber,
-              course: row.course,
+              course: row.course ?? "",
               departmentId: row.departmentId,
               categoryId: row.categoryId,
               admissionRound: row.admissionRound,
               mobile: row.mobile,
               email: row.email,
+              admissionCategory: row.admissionCategory ?? null,
+              meritNo: row.meritNo ?? null,
+              meritPercent: row.meritPercent ?? null,
+              gender: row.gender ?? null,
+              technical: row.technical ?? null,
+              deptCode: row.deptCode ?? null,
             });
           }
         }
@@ -176,18 +188,25 @@ router.post("/students/import", handleSingleFileUpload, async (req, res, next) =
         }
 
         if (toUpdate.length > 0) {
-          // Single parameterized bulk update preserves failedVerifyCount, lockedUntil, and capNumber.
+          // Single parameterized bulk update preserves failedVerifyCount, lockedUntil, capNumber,
+          // and any existing optional field when the uploaded file omits that column or leaves it blank.
           const updateJson = JSON.stringify(toUpdate);
           await tx.$executeRaw`
             UPDATE "AdmittedStudent" AS s
             SET
               name = v.name,
-              course = v.course,
+              course = COALESCE(v.course, s.course),
               "departmentId" = v."departmentId",
               "categoryId" = v."categoryId",
               "admissionRound" = v."admissionRound",
               mobile = v.mobile,
               email = v.email,
+              "admissionCategory" = COALESCE(v."admissionCategory", s."admissionCategory"),
+              "meritNo" = COALESCE(v."meritNo", s."meritNo"),
+              "meritPercent" = COALESCE(v."meritPercent", s."meritPercent"),
+              gender = COALESCE(v.gender, s.gender),
+              technical = COALESCE(v.technical, s.technical),
+              "deptCode" = COALESCE(v."deptCode", s."deptCode"),
               "importedAt" = NOW()
             FROM jsonb_to_recordset(${updateJson}::jsonb) AS v(
               id int,
@@ -197,7 +216,13 @@ router.post("/students/import", handleSingleFileUpload, async (req, res, next) =
               "categoryId" int,
               "admissionRound" text,
               mobile text,
-              email text
+              email text,
+              "admissionCategory" text,
+              "meritNo" int,
+              "meritPercent" numeric(6,2),
+              gender text,
+              technical text,
+              "deptCode" text
             )
             WHERE s.id = v.id
               AND NOT EXISTS (

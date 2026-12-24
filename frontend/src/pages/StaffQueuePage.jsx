@@ -40,6 +40,7 @@ export default function StaffQueuePage() {
 
   const journeyHook = useStaffJourney({
     canLoadCategories: stagesHook.canChangeCategoryAnywhere,
+    canLoadFeeCategories: stagesHook.canEditFeeCategoryAnywhere,
     onStudentUnavailable: handleStudentUnavailable,
     onRefreshQueue: queueHook.refreshQueue,
   });
@@ -204,6 +205,30 @@ export default function StaffQueuePage() {
     });
   }
 
+  async function handleFeeCategorySave(trackingId, feeCategoryId, feeCategoryName) {
+    const studentName = journeyHook.selectedStudent?.name || trackingId;
+    const res = await journeyHook.updateFeeCategory({
+      trackingId,
+      feeCategoryId,
+      feeCategoryName,
+    });
+
+    if (res.unauthorized) return;
+    if (res.ok) {
+      showToast({
+        variant: "info",
+        title: res.changed ? "Fee category updated" : "Fee category confirmed",
+        message: `${studentName}: ${res.feeCategoryName}.`,
+      });
+      return;
+    }
+    showToast({
+      variant: res.uncertain ? "info" : "error",
+      title: res.uncertain ? "Queue refreshed" : "Fee category update failed",
+      message: res.message,
+    });
+  }
+
   if (stagesHook.loading) {
     return (
       <div className="space-y-5">
@@ -249,6 +274,16 @@ export default function StaffQueuePage() {
       journeyHook.selectedStudent?.status === "IN_PROGRESS",
   );
 
+  const stage7Progress = journeyHook.selectedStudentJourney?.stages?.find(
+    (st) => st.order === 7,
+  );
+  const canEditFeeCategory = Boolean(
+    stagesHook.canEditFeeCategoryAnywhere &&
+      activeStage.order === 7 &&
+      journeyHook.selectedStudent?.status === "IN_PROGRESS" &&
+      stage7Progress?.status === "current",
+  );
+
   return (
     <StaffQueueView
       stages={stagesHook.stages}
@@ -261,6 +296,7 @@ export default function StaffQueuePage() {
       }}
       departments={stagesHook.departments}
       categories={journeyHook.categories}
+      feeCategories={journeyHook.feeCategories}
       activeTab={queueHook.activeTab}
       waitingCount={queueHook.waitingCount}
       completedCount={queueHook.completedCount}
@@ -282,6 +318,7 @@ export default function StaffQueuePage() {
       selectedStudentHistory={journeyHook.selectedStudentHistory}
       selectedDocuments={journeyHook.selectedDocuments}
       canChangeCategory={canChangeCategory}
+      canEditFeeCategory={canEditFeeCategory}
       loading={queueHook.loading}
       error={Boolean(queueHook.error)}
       errorMessage={queueHook.error}
@@ -309,6 +346,7 @@ export default function StaffQueuePage() {
         }
       }}
       onCategorySave={handleCategorySave}
+      onFeeCategorySave={handleFeeCategorySave}
       onConfirmComplete={handleConfirmComplete}
       onConfirmCorrect={handleConfirmCorrect}
     />

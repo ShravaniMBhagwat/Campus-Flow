@@ -1,5 +1,7 @@
 import { Router } from "express";
 import { z } from "zod";
+import { buildAdminStudentsCsv } from "../lib/adminExportCsv.js";
+import { buildFeeSummary } from "../lib/fees.js";
 import { prisma } from "../lib/prisma.js";
 import { sortStaffEntries } from "../lib/sortStaff.js";
 import { authenticate } from "../middleware/authenticate.js";
@@ -61,7 +63,9 @@ function isValidIsoDate(value) {
 
 const isoDateSchema = z.string().refine(isValidIsoDate, "Expected an ISO date (YYYY-MM-DD)");
 const activityQuerySchema = z.object({
-  action: z.enum(["STAGE_COMPLETED", "STAGE_RESET", "CATEGORY_CHANGED"]).optional(),
+  action: z
+    .enum(["STAGE_COMPLETED", "STAGE_RESET", "CATEGORY_CHANGED", "FEE_CATEGORY_CHANGED"])
+    .optional(),
   staffId: z.preprocess(
     (value) => (value === undefined || value === "" ? undefined : value),
     z.coerce.number().int().positive().optional(),
@@ -264,13 +268,8 @@ router.get("/overview", async (req, res, next) => {
   }
 });
 
-router.get("/students", async (req, res, next) => {
-  const parsed = studentsQuerySchema.safeParse(req.query);
-  if (!parsed.success) return sendInvalidQuery(res);
-
-  const { search, departmentId, categoryId, status, stageOrder, sort, page, pageSize } =
-    parsed.data;
-  const trimmedSearch = search.trim();
+function buildStudentsWhere({ search, departmentId, categoryId, status, stageOrder }) {
+  const trimmedSearch = String(search || "").trim();
   const where = {
     ...(departmentId ? { departmentId } : {}),
   };
@@ -319,16 +318,27 @@ router.get("/students", async (req, res, next) => {
     });
   }
   if (filters.length > 0) where.AND = filters;
+  return where;
+}
 
-  const orderBy =
-    sort === "name"
-      ? [{ name: "asc" }, { id: "asc" }]
-      : sort === "oldest" || sort === "newest"
-        ? [
-            { journey: { createdAt: sort === "oldest" ? "asc" : "desc" } },
-            { id: "asc" },
-          ]
-        : [{ journey: { trackingId: "asc" } }, { id: "asc" }];
+function buildStudentsOrderBy(sort) {
+  if (sort === "name") return [{ name: "asc" }, { id: "asc" }];
+  if (sort === "oldest" || sort === "newest") {
+    return [
+      { journey: { createdAt: sort === "oldest" ? "asc" : "desc" } },
+      { id: "asc" },
+    ];
+  }
+  return [{ journey: { trackingId: "asc" } }, { id: "asc" }];
+}
+
+router.get("/students", async (req, res, next) => {
+  const parsed = studentsQuerySchema.safeParse(req.query);
+  if (!parsed.success) return sendInvalidQuery(res);
+
+  const { sort, page, pageSize } = parsed.data;
+  const where = buildStudentsWhere(parsed.data);
+  const orderBy = buildStudentsOrderBy(sort);
 
   try {
     const [students, total] = await Promise.all([
@@ -339,7 +349,15 @@ router.get("/students", async (req, res, next) => {
         take: pageSize,
         select: {
           id: true,
+          capNumber: true,
           name: true,
+          meritNo: true,
+          meritPercent: true,
+          gender: true,
+          technical: true,
+          admissionCategory: true,
+          deptCode: true,
+          admissionRound: true,
           lockedUntil: true,
           category: { select: { name: true } },
           department: { select: { name: true } },
@@ -354,6 +372,7 @@ router.get("/students", async (req, res, next) => {
                 select: { status: true, stage: { select: { order: true } } },
               },
               category: { select: { name: true } },
+              feeCategory: { select: { name: true } },
             },
           },
         },
@@ -384,6 +403,18 @@ router.get("/students", async (req, res, next) => {
       const isLocked = Boolean(student.lockedUntil && student.lockedUntil > now);
       return {
         studentId: student.id,
+        capNumber: student.capNumber,
+        meritNo: student.meritNo ?? null,
+        meritPercent:
+          student.meritPercent !== null && student.meritPercent !== undefined
+            ? Number(student.meritPercent)
+            : null,
+        gender: student.gender ?? null,
+        technical: student.technical ?? null,
+        admissionCategory: student.admissionCategory ?? null,
+        feeCategoryName: journey?.feeCategory?.name ?? null,
+        deptCode: student.deptCode ?? null,
+        admissionRound: student.admissionRound,
         trackingId: journey?.trackingId ?? null,
         name: student.name,
         departmentName: student.department.name,
@@ -396,6 +427,81 @@ router.get("/students", async (req, res, next) => {
     });
 
     return res.json({ rows, total, page, pageSize });
+  } catch (err) {
+    return next(err);
+  }
+});
+
+router.get("/students/export", async (req, res, next) => {
+  const parsed = studentsQuerySchema.safeParse(req.query);
+  if (!parsed.success) return sendInvalidQuery(res);
+
+  const where = buildStudentsWhere(parsed.data);
+  const orderBy = buildStudentsOrderBy(parsed.data.sort);
+
+  try {
+    const students = await prisma.admittedStudent.findMany({
+      where,
+      orderBy,
+      select: {
+        id: true,
+        capNumber: true,
+        name: true,
+        meritNo: true,
+        meritPercent: true,
+        gender: true,
+        technical: true,
+        admissionCategory: true,
+        deptCode: true,
+        admissionRound: true,
+        department: { select: { name: true } },
+        category: { select: { name: true } },
+        journey: {
+          select: {
+            trackingId: true,
+            status: true,
+            category: { select: { name: true } },
+            feeCategory: {
+              select: {
+                name: true,
+                tuitionFee: true,
+                developmentFee: true,
+                otherFee: true,
+                insuranceFee: true,
+              },
+            },
+            journeyStages: {
+              orderBy: { stage: { order: "asc" } },
+              select: {
+                status: true,
+                completedAt: true,
+                referenceNumber: true,
+                stage: { select: { order: true } },
+              },
+            },
+          },
+        },
+      },
+    });
+
+    const csv = buildAdminStudentsCsv(students);
+
+    await prisma.adminAuditLog.create({
+      data: {
+        action: "STUDENTS_EXPORTED",
+        targetType: "AdmittedStudent",
+        targetId: "export",
+        summary: `Exported ${students.length} student record(s) to CSV`,
+        previousValue: null,
+        newValue: JSON.stringify({ rowCount: students.length }),
+        performedById: req.user.id,
+      },
+    });
+
+    res.set("Cache-Control", "no-store");
+    res.set("Content-Type", "text/csv; charset=utf-8");
+    res.set("Content-Disposition", 'attachment; filename="campus-flow-students.csv"');
+    return res.send(csv);
   } catch (err) {
     return next(err);
   }
@@ -415,12 +521,31 @@ router.get("/journeys/:trackingId", async (req, res, next) => {
         createdAt: true,
         completedAt: true,
         category: { select: { id: true, name: true } },
+        feeCategory: {
+          select: {
+            id: true,
+            code: true,
+            name: true,
+            academicYear: true,
+            tuitionFee: true,
+            developmentFee: true,
+            otherFee: true,
+            insuranceFee: true,
+            note: true,
+          },
+        },
         admittedStudent: {
           select: {
             name: true,
             course: true,
             capNumber: true,
             admissionRound: true,
+            admissionCategory: true,
+            meritNo: true,
+            meritPercent: true,
+            gender: true,
+            technical: true,
+            deptCode: true,
             mobile: true,
             email: true,
             department: { select: { id: true, name: true } },
@@ -468,6 +593,17 @@ router.get("/journeys/:trackingId", async (req, res, next) => {
         name: journey.admittedStudent.department.name,
       },
       category: journey.category,
+      feeSummary: buildFeeSummary(journey.feeCategory),
+      admissionCategory: journey.admittedStudent.admissionCategory ?? null,
+      meritNo: journey.admittedStudent.meritNo ?? null,
+      meritPercent:
+        journey.admittedStudent.meritPercent !== null &&
+        journey.admittedStudent.meritPercent !== undefined
+          ? Number(journey.admittedStudent.meritPercent)
+          : null,
+      gender: journey.admittedStudent.gender ?? null,
+      technical: journey.admittedStudent.technical ?? null,
+      deptCode: journey.admittedStudent.deptCode ?? null,
       capNumber: journey.admittedStudent.capNumber,
       admissionRound: journey.admittedStudent.admissionRound,
       mobile: journey.admittedStudent.mobile,

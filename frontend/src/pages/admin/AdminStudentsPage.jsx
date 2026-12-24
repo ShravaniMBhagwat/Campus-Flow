@@ -20,6 +20,23 @@ export default function AdminStudentsPage() {
     return res;
   }
 
+  async function handleExportCsv() {
+    const res = await students.exportCsv();
+    if (res.ok) {
+      showToast({
+        variant: "success",
+        title: "CSV exported",
+        message: "Downloaded all students matching the current filters.",
+      });
+    } else {
+      showToast({
+        variant: "error",
+        title: "Export failed",
+        message: res.message,
+      });
+    }
+  }
+
   return (
     <AdminStudentsView
       departments={students.departments}
@@ -57,6 +74,8 @@ export default function AdminStudentsPage() {
       onRetryDetail={students.retryDetail}
       unlocking={students.unlocking}
       onUnlockStudent={handleUnlockStudent}
+      exporting={students.exporting}
+      onExportCsv={handleExportCsv}
     />
   );
 }

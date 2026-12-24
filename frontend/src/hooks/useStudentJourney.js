@@ -117,8 +117,11 @@ function normalizeJourneyPayload(payload) {
       course: payload.student?.course || "",
       departmentName: payload.student?.departmentName || "",
       categoryName: payload.categoryName ?? payload.student?.categoryName ?? null,
+      admissionCategory:
+        payload.admissionCategory ?? payload.student?.admissionCategory ?? null,
       trackingId: payload.trackingId || "",
     },
+    feeSummary: payload.feeSummary || null,
     categoryConfirmed: Boolean(payload.categoryConfirmed),
     documents: payload.documents || null,
     completed: isCompleted,

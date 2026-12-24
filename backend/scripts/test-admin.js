@@ -165,7 +165,29 @@ async function main() {
       `resetRows=${resetRowsForEvent}`,
     );
 
+    const feeCatListRes = await request(baseUrl, "/api/staff/fee-categories", {
+      token: staffTokens[7],
+    });
+    const selectedFeeCat = feeCatListRes.data?.feeCategories?.[0];
+    if (!selectedFeeCat) {
+      throw new Error("Expected at least one seeded FeeCategory for Stage 7 test.");
+    }
+
     for (let order = 1; order <= 10; order += 1) {
+      if (order === 7) {
+        const feeRes = await request(
+          baseUrl,
+          `/api/staff/journeys/${completedJourney.trackingId}/fee-category`,
+          {
+            method: "PATCH",
+            token: staffTokens[7],
+            body: { feeCategoryId: selectedFeeCat.id },
+          },
+        );
+        if (feeRes.status !== 200) {
+          throw new Error(`Could not set Fee Category before Stage 7: ${feeRes.status}`);
+        }
+      }
       const completed = await request(
         baseUrl,
         `/api/staff/journeys/${completedJourney.trackingId}/stages/${stagesByOrder[order].id}/complete`,
@@ -388,6 +410,7 @@ async function main() {
     const listValid =
       studentList.status === 200 &&
       matchedStudent?.trackingId === activeJourney.trackingId &&
+      matchedStudent?.capNumber === testStudents[0].capNumber &&
       matchedStudent?.name === testStudents[0].name &&
       searchByCap.data?.rows?.some((row) => row.trackingId === activeJourney.trackingId) &&
       searchByName.data?.rows?.some((row) => row.trackingId === activeJourney.trackingId) &&
@@ -415,7 +438,7 @@ async function main() {
       sameJson(secondIds, secondPageB.data?.rows?.map((row) => row.trackingId)) &&
       !JSON.stringify(studentList.data?.rows || []).match(/"(mobile|email)"/i);
     record(
-      "Student search, filters, PII exclusion, and stable pagination",
+      "Student search, filters, Application ID visibility, PII exclusion, and stable pagination",
       Boolean(listValid),
       `trackingId=${matchedStudent?.trackingId}, pages=${firstIds.length}/${secondIds.length}`,
     );
@@ -679,6 +702,72 @@ async function main() {
         repS10Idx < stage2RepIdx &&
         stage2RepIdx < stage10RepIdx,
       `ov=[${ovS2Idx},${ovS10Idx},${stage2OvIdx},${stage10OvIdx}], rep=[${repS2Idx},${repS10Idx},${stage2RepIdx},${stage10RepIdx}]`,
+    );
+
+    const maxAuditBeforeExport =
+      (await prisma.adminAuditLog.aggregate({ _max: { id: true } }))._max.id || 0;
+    const formulaStudent = await prisma.admittedStudent.create({
+      data: {
+        capNumber: `EXPCSV${suffix}`,
+        name: "=CMD('calc')",
+        course: "B.Tech",
+        departmentId: selectedDepartment.departmentId,
+        categoryId: selectedDepartment.categoryId,
+        admissionCategory: "+NGOPENH",
+        admissionRound: "CAP Round 1",
+        mobile: "9999988888",
+        email: "hiddenexport@example.com",
+      },
+    });
+    createdStudentIds.add(formulaStudent.id);
+
+    const [staffExportRes, filteredExportRes, completedExportRes] = await Promise.all([
+      request(baseUrl, "/api/admin/students/export", { token: staffTokens[1] }),
+      fetch(`${baseUrl}/api/admin/students/export?search=${encodeURIComponent(formulaStudent.capNumber)}`, {
+        headers: { Authorization: `Bearer ${adminToken}` },
+      }),
+      fetch(
+        `${baseUrl}/api/admin/students/export?search=${encodeURIComponent(completedJourney.trackingId)}`,
+        {
+          headers: { Authorization: `Bearer ${adminToken}` },
+        },
+      ),
+    ]);
+    const filteredBuf = Buffer.from(await filteredExportRes.arrayBuffer());
+    const hasUtf8Bom =
+      filteredBuf.length >= 3 &&
+      filteredBuf[0] === 0xef &&
+      filteredBuf[1] === 0xbb &&
+      filteredBuf[2] === 0xbf;
+    const filteredCsv = filteredBuf.toString("utf8");
+    const completedCsv = await completedExportRes.text();
+    const exportAuditLogs = await prisma.adminAuditLog.findMany({
+      where: { id: { gt: maxAuditBeforeExport }, action: "STUDENTS_EXPORTED" },
+    });
+    await prisma.adminAuditLog.deleteMany({
+      where: { id: { gt: maxAuditBeforeExport } },
+    });
+    await prisma.admittedStudent.delete({ where: { id: formulaStudent.id } });
+    createdStudentIds.delete(formulaStudent.id);
+
+    record(
+      "Admin CSV export enforces 403 for staff, filters rows, omits PII, neutralises formulas, sends BOM/no-store, and logs count",
+      staffExportRes.status === 403 &&
+        filteredExportRes.status === 200 &&
+        (filteredExportRes.headers.get("cache-control") || "").includes("no-store") &&
+        hasUtf8Bom &&
+        filteredCsv.startsWith("\uFEFF") &&
+        filteredCsv.includes("Application ID") &&
+        filteredCsv.includes("DTE Receipt Number") &&
+        filteredCsv.includes("'=CMD") &&
+        filteredCsv.includes("'+NGOPENH") &&
+        !filteredCsv.includes("9999988888") &&
+        !filteredCsv.includes("hiddenexport@example.com") &&
+        completedCsv.includes("ADMIN-TEST-2026") &&
+        completedCsv.includes(selectedFeeCat.name) &&
+        exportAuditLogs.length === 2 &&
+        !JSON.stringify(exportAuditLogs).includes(formulaStudent.capNumber),
+      `staff=${staffExportRes.status}, audits=${exportAuditLogs.length}`,
     );
   } finally {
     if (createdStaffUserIds.length > 0) {

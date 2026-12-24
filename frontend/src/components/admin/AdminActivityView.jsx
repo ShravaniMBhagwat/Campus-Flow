@@ -23,11 +23,13 @@ function actionBadge(action) {
       </span>
     );
   }
-  if (action === "CATEGORY_CHANGED") {
+  if (action === "CATEGORY_CHANGED" || action === "FEE_CATEGORY_CHANGED") {
     return (
       <span className="inline-flex items-center gap-1.5 rounded-tag border border-info/25 bg-info-bg px-2.5 py-0.5 text-xs font-medium text-info whitespace-nowrap">
         <Tag size={13} strokeWidth={1.75} aria-hidden="true" />
-        <span>Category changed</span>
+        <span>
+          {action === "FEE_CATEGORY_CHANGED" ? "Fee category" : "Category changed"}
+        </span>
       </span>
     );
   }
@@ -185,6 +187,7 @@ export function AdminActivityView({
               { value: "STAGE_COMPLETED", label: "Stage completed" },
               { value: "STAGE_RESET", label: "Stage reset" },
               { value: "CATEGORY_CHANGED", label: "Category changed" },
+              { value: "FEE_CATEGORY_CHANGED", label: "Fee category changed" },
             ]}
           />
 

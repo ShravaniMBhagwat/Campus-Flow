@@ -7,7 +7,7 @@ import { isValidCapNumber, normalizeCapNumber } from "./capNumber.js";
 export const MAX_IMPORT_FILE_BYTES = 5 * 1024 * 1024;
 export const MAX_IMPORT_ROWS = 5000;
 
-const REQUIRED_COLUMNS = [
+const STANDARD_REQUIRED_COLUMNS = [
   { key: "name", label: "Student Name" },
   { key: "capNumber", label: "CAP Admission Number" },
   { key: "course", label: "Course" },
@@ -16,6 +16,60 @@ const REQUIRED_COLUMNS = [
   { key: "admissionRound", label: "Admission Round" },
   { key: "mobile", label: "Mobile Number" },
   { key: "email", label: "Email ID" },
+];
+
+const MERIT_REQUIRED_COLUMNS = [
+  { key: "capNumber", label: "Application ID" },
+  { key: "name", label: "Name of the Candidate" },
+  { key: "category", label: "Category" },
+  { key: "branch", label: "Department" },
+  { key: "admissionRound", label: "Admission Round" },
+  { key: "mobile", label: "Mobile Number" },
+  { key: "email", label: "Email ID" },
+];
+
+const HEADER_ALIASES = {
+  // Standard 8-column headers
+  "student name": "name",
+  "cap admission number": "capNumber",
+  course: "course",
+  branch: "branch",
+  category: "category",
+  "admission round": "admissionRound",
+  "mobile number": "mobile",
+  "email id": "email",
+  // Merit-list headers
+  "application id": "capNumber",
+  "name of the candidate": "name",
+  department: "branch",
+  meritno: "meritNo",
+  "merit no": "meritNo",
+  "merit %": "meritPercent",
+  "merit percent": "meritPercent",
+  gender: "gender",
+  technical: "technical",
+  seattype: "admissionCategory",
+  "seat type": "admissionCategory",
+  "admission category": "admissionCategory",
+  "dept code": "deptCode",
+  "department code": "deptCode",
+};
+
+const ALL_COLUMN_KEYS = [
+  "name",
+  "capNumber",
+  "course",
+  "branch",
+  "category",
+  "admissionRound",
+  "mobile",
+  "email",
+  "admissionCategory",
+  "meritNo",
+  "meritPercent",
+  "gender",
+  "technical",
+  "deptCode",
 ];
 
 const emailSchema = z.string().trim().toLowerCase().email();
@@ -56,6 +110,24 @@ function normalizeMobile(rawValue) {
 
 function normalizeLookupKey(value) {
   return normalizeSpace(value).toLowerCase();
+}
+
+function normalizeDepartmentKey(value) {
+  return normalizeSpace(value)
+    .toLowerCase()
+    .replace(/\s*&\s*/g, " and ");
+}
+
+function resolveDepartmentId(deptMap, rawDepartment) {
+  const norm = normalizeDepartmentKey(rawDepartment);
+  if (!norm) return undefined;
+  const direct = deptMap.get(norm);
+  if (direct) return direct;
+  if (norm.endsWith(" engineering")) {
+    const withoutEng = norm.slice(0, -" engineering".length).trim();
+    return deptMap.get(withoutEng);
+  }
+  return undefined;
 }
 
 async function extractSpreadsheetRows(buffer, originalName) {
@@ -134,14 +206,23 @@ async function extractSpreadsheetRows(buffer, originalName) {
 
   const headerRow = rawGrid[0].map((cell) => normalizeLookupKey(cellToString(cell)));
   const columnIndex = {};
-  const missingHeaders = [];
+  for (let idx = 0; idx < headerRow.length; idx += 1) {
+    const key = HEADER_ALIASES[headerRow[idx]];
+    if (key && columnIndex[key] === undefined) {
+      columnIndex[key] = idx;
+    }
+  }
 
-  for (const col of REQUIRED_COLUMNS) {
-    const idx = headerRow.indexOf(col.label.toLowerCase());
-    if (idx === -1) {
+  const isMeritLayout =
+    headerRow.includes("application id") ||
+    headerRow.includes("name of the candidate") ||
+    headerRow.includes("department");
+
+  const requiredCols = isMeritLayout ? MERIT_REQUIRED_COLUMNS : STANDARD_REQUIRED_COLUMNS;
+  const missingHeaders = [];
+  for (const col of requiredCols) {
+    if (columnIndex[col.key] === undefined) {
       missingHeaders.push(col.label);
-    } else {
-      columnIndex[col.key] = idx;
     }
   }
 
@@ -159,10 +240,11 @@ async function extractSpreadsheetRows(buffer, originalName) {
     const row = Array.isArray(rawGrid[i]) ? rawGrid[i] : [];
     const values = {};
     let hasAnyValue = false;
-    for (const col of REQUIRED_COLUMNS) {
-      const str = cellToString(row[columnIndex[col.key]]);
+    for (const key of ALL_COLUMN_KEYS) {
+      if (columnIndex[key] === undefined) continue;
+      const str = cellToString(row[columnIndex[key]]);
       if (str !== "") hasAnyValue = true;
-      values[col.key] = str;
+      values[key] = str;
     }
     if (!hasAnyValue) continue;
     dataRows.push({ rowNumber: i + 1, values });
@@ -183,11 +265,11 @@ async function extractSpreadsheetRows(buffer, originalName) {
     );
   }
 
-  return dataRows;
+  return { dataRows, isMeritLayout };
 }
 
 export async function parseAndValidateStudentImport(prisma, { buffer, originalName }) {
-  const dataRows = await extractSpreadsheetRows(buffer, originalName);
+  const { dataRows, isMeritLayout } = await extractSpreadsheetRows(buffer, originalName);
 
   const [departments, categories] = await Promise.all([
     prisma.department.findMany({ select: { id: true, name: true, code: true } }),
@@ -196,8 +278,8 @@ export async function parseAndValidateStudentImport(prisma, { buffer, originalNa
 
   const deptMap = new Map();
   for (const d of departments) {
-    deptMap.set(normalizeLookupKey(d.name), d.id);
-    deptMap.set(normalizeLookupKey(d.code), d.id);
+    deptMap.set(normalizeDepartmentKey(d.name), d.id);
+    deptMap.set(normalizeDepartmentKey(d.code), d.id);
   }
 
   const categoryMap = new Map();
@@ -209,55 +291,67 @@ export async function parseAndValidateStudentImport(prisma, { buffer, originalNa
   const validRows = [];
   const seenCaps = new Map();
 
+  const labels = {
+    name: isMeritLayout ? "Name of the Candidate" : "Student Name",
+    capNumber: isMeritLayout ? "Application ID" : "CAP Admission Number",
+    branch: isMeritLayout ? "Department" : "Branch",
+  };
+
   for (const { rowNumber, values } of dataRows) {
     const rowErrors = [];
 
     const name = normalizeSpace(values.name);
     if (!name || name.length > 150) {
       rowErrors.push({
-        field: "Student Name",
+        field: labels.name,
         message: !name
-          ? "Student Name is required."
-          : "Student Name must be at most 150 characters.",
+          ? `${labels.name} is required.`
+          : `${labels.name} must be at most 150 characters.`,
       });
     }
 
     const capNumber = normalizeCapNumber(values.capNumber);
     if (!capNumber) {
       rowErrors.push({
-        field: "CAP Admission Number",
-        message: "CAP Admission Number is required.",
+        field: labels.capNumber,
+        message: `${labels.capNumber} is required.`,
       });
     } else if (!isValidCapNumber(capNumber)) {
       rowErrors.push({
-        field: "CAP Admission Number",
-        message: "CAP Admission Number must be 6 to 20 letters or digits.",
+        field: labels.capNumber,
+        message: `${labels.capNumber} must be 6 to 20 letters or digits.`,
       });
     } else if (seenCaps.has(capNumber)) {
       rowErrors.push({
-        field: "CAP Admission Number",
-        message: `Duplicate CAP number inside file (first seen at row ${seenCaps.get(capNumber)}).`,
+        field: labels.capNumber,
+        message: `Duplicate ${labels.capNumber} inside file (first seen at row ${seenCaps.get(capNumber)}).`,
       });
     } else {
       seenCaps.set(capNumber, rowNumber);
     }
 
-    const course = normalizeSpace(values.course);
-    if (!course || course.length > 150) {
+    const courseRaw = normalizeSpace(values.course);
+    if (!isMeritLayout && (!courseRaw || courseRaw.length > 150)) {
       rowErrors.push({
         field: "Course",
-        message: !course ? "Course is required." : "Course must be at most 150 characters.",
+        message: !courseRaw ? "Course is required." : "Course must be at most 150 characters.",
+      });
+    } else if (isMeritLayout && courseRaw.length > 150) {
+      rowErrors.push({
+        field: "Course",
+        message: "Course must be at most 150 characters.",
       });
     }
+    const course = courseRaw || undefined;
 
     const branchRaw = normalizeSpace(values.branch);
-    const departmentId = branchRaw ? deptMap.get(normalizeLookupKey(branchRaw)) : undefined;
+    const departmentId = branchRaw ? resolveDepartmentId(deptMap, branchRaw) : undefined;
     if (!branchRaw) {
-      rowErrors.push({ field: "Branch", message: "Branch is required." });
+      rowErrors.push({ field: labels.branch, message: `${labels.branch} is required.` });
     } else if (!departmentId) {
       rowErrors.push({
-        field: "Branch",
-        message: `Unknown branch "${branchRaw}".`,
+        field: labels.branch,
+        message: `Unknown ${labels.branch.toLowerCase()} "${branchRaw}".`,
       });
     }
 
@@ -306,6 +400,71 @@ export async function parseAndValidateStudentImport(prisma, { buffer, originalNa
       rowErrors.push({ field: "Email ID", message: "Email ID must be a valid email address." });
     }
 
+    // Optional merit-list fields: undefined when column missing or cell empty so updates preserve existing DB values.
+    const admissionCategoryRaw = normalizeSpace(values.admissionCategory);
+    if (admissionCategoryRaw.length > 50) {
+      rowErrors.push({
+        field: "SeatType",
+        message: "SeatType must be at most 50 characters.",
+      });
+    }
+    const admissionCategory = admissionCategoryRaw || undefined;
+
+    const meritNoRaw = normalizeSpace(values.meritNo);
+    let meritNo;
+    if (meritNoRaw) {
+      const parsedMeritNo = Number(meritNoRaw);
+      if (!/^\d+$/.test(meritNoRaw) || !Number.isSafeInteger(parsedMeritNo) || parsedMeritNo <= 0 || parsedMeritNo > 10000000) {
+        rowErrors.push({
+          field: "MeritNo",
+          message: "MeritNo must be a positive whole number.",
+        });
+      } else {
+        meritNo = parsedMeritNo;
+      }
+    }
+
+    const meritPercentRaw = normalizeSpace(values.meritPercent);
+    let meritPercent;
+    if (meritPercentRaw) {
+      const parsedPct = Number(meritPercentRaw);
+      if (!Number.isFinite(parsedPct) || parsedPct < 0 || parsedPct > 100) {
+        rowErrors.push({
+          field: "Merit %",
+          message: "Merit % must be a number between 0 and 100.",
+        });
+      } else {
+        meritPercent = Number(parsedPct.toFixed(2));
+      }
+    }
+
+    const genderRaw = normalizeSpace(values.gender);
+    if (genderRaw.length > 30) {
+      rowErrors.push({
+        field: "Gender",
+        message: "Gender must be at most 30 characters.",
+      });
+    }
+    const gender = genderRaw || undefined;
+
+    const technicalRaw = normalizeSpace(values.technical);
+    if (technicalRaw.length > 20) {
+      rowErrors.push({
+        field: "Technical",
+        message: "Technical must be at most 20 characters.",
+      });
+    }
+    const technical = technicalRaw || undefined;
+
+    const deptCodeRaw = normalizeSpace(values.deptCode);
+    if (deptCodeRaw.length > 40) {
+      rowErrors.push({
+        field: "Dept Code",
+        message: "Dept Code must be at most 40 characters.",
+      });
+    }
+    const deptCode = deptCodeRaw || undefined;
+
     if (rowErrors.length > 0) {
       for (const re of rowErrors) {
         errors.push({
@@ -327,6 +486,12 @@ export async function parseAndValidateStudentImport(prisma, { buffer, originalNa
       admissionRound,
       mobile,
       email: emailParsed.data,
+      admissionCategory,
+      meritNo,
+      meritPercent,
+      gender,
+      technical,
+      deptCode,
     });
   }
 

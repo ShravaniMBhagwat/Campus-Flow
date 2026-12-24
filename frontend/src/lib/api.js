@@ -273,6 +273,20 @@ export function updateJourneyCategoryRequest({ trackingId, categoryId }) {
   );
 }
 
+export function fetchStaffFeeCategoriesRequest({ signal } = {}) {
+  return apiFetch("/api/staff/fee-categories", { signal });
+}
+
+export function updateJourneyFeeCategoryRequest({ trackingId, feeCategoryId }) {
+  return apiFetch(
+    `/api/staff/journeys/${encodeURIComponent(String(trackingId || "").trim().toUpperCase())}/fee-category`,
+    {
+      method: "PATCH",
+      body: JSON.stringify({ feeCategoryId: Number(feeCategoryId) }),
+    },
+  );
+}
+
 export function fetchAdminOverviewRequest({ signal } = {}) {
   return apiFetch("/api/admin/overview", { signal });
 }
@@ -311,6 +325,69 @@ export function fetchAdminStudentsRequest({
   if (status) params.set("status", status);
   if (stageOrder) params.set("stageOrder", String(stageOrder));
   return apiFetch(`/api/admin/students?${params.toString()}`, { signal });
+}
+
+export async function exportAdminStudentsCsvRequest({
+  search = "",
+  departmentId = "",
+  categoryId = "",
+  status = "",
+  stageOrder = "",
+  sort = "trackingId",
+} = {}) {
+  if (!API_BASE_URL) {
+    throw new ApiError("VITE_API_URL is not configured", {
+      status: 0,
+      code: "CONFIG_ERROR",
+    });
+  }
+
+  const params = new URLSearchParams();
+  if (sort) params.set("sort", sort);
+  const trimmedSearch = String(search || "").trim();
+  if (trimmedSearch) params.set("search", trimmedSearch);
+  if (departmentId) params.set("departmentId", String(departmentId));
+  if (categoryId) params.set("categoryId", String(categoryId));
+  if (status) params.set("status", status);
+  if (stageOrder) params.set("stageOrder", String(stageOrder));
+
+  const token = getStoredToken();
+  const headers = token ? { Authorization: `Bearer ${token}` } : {};
+
+  let response;
+  try {
+    response = await fetch(`${API_BASE_URL}/api/admin/students/export?${params.toString()}`, {
+      headers,
+    });
+  } catch {
+    throw new ApiError(
+      "Can't reach the server. Check your connection and try again.",
+      { status: 0, code: "NETWORK_ERROR" },
+    );
+  }
+
+  if (!response.ok) {
+    const data = await response.json().catch(() => null);
+    if (response.status === 401) {
+      setStoredToken(null);
+      unauthorizedHandler?.();
+    }
+    throw new ApiError(
+      data?.error?.message || `Export failed (${response.status})`,
+      {
+        status: response.status,
+        code: data?.error?.code || "REQUEST_FAILED",
+      },
+    );
+  }
+
+  const blob = await response.blob();
+  const disposition = response.headers.get("content-disposition") || "";
+  const match = /filename="([^"]+)"/.exec(disposition);
+  return {
+    blob,
+    filename: match ? match[1] : "campus-flow-students.csv",
+  };
 }
 
 export function fetchAdminJourneyRequest(trackingId, { signal } = {}) {

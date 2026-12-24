@@ -32,7 +32,7 @@ const STAGE_SHORT_LABELS = {
 
 function activityVariant(action) {
   if (action === "STAGE_RESET") return "danger";
-  if (action === "CATEGORY_CHANGED") return "info";
+  if (action === "CATEGORY_CHANGED" || action === "FEE_CATEGORY_CHANGED") return "info";
   return "live";
 }
 
@@ -44,6 +44,7 @@ function activityBadgeText(entry) {
     return "RESET";
   }
   if (entry.action === "CATEGORY_CHANGED") return "CATEGORY";
+  if (entry.action === "FEE_CATEGORY_CHANGED") return "FEE";
   return "COMPLETED";
 }
 
@@ -69,6 +70,9 @@ function formatActivitySummary(entry) {
       return `${subject} — ${entry.previousStatus} → ${entry.newStatus}`;
     }
     return `${subject} — Admission category updated`;
+  }
+  if (entry.action === "FEE_CATEGORY_CHANGED") {
+    return `${subject} — Fee category updated at Step 7`;
   }
   return `${subject} — ${stepLabel}`;
 }

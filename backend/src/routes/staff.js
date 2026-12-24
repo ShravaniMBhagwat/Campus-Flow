@@ -7,6 +7,7 @@ import {
   isCategoryConfirmed,
   sortCategoriesOpenFirst,
 } from "../lib/checklists.js";
+import { buildFeeSummary, formatFeeCategoryOption } from "../lib/fees.js";
 import { authenticate } from "../middleware/authenticate.js";
 import { staffRateLimiter } from "../middleware/rateLimiters.js";
 import { requireRole } from "../middleware/requireRole.js";
@@ -57,6 +58,10 @@ const referenceRegex = /^[A-Za-z0-9/._-]+$/;
 
 const categoryPatchSchema = z.object({
   categoryId: z.coerce.number().int().positive(),
+});
+
+const feeCategoryPatchSchema = z.object({
+  feeCategoryId: z.coerce.number().int().positive(),
 });
 
 // 1. Assigned stages for the authenticated staff member
@@ -219,12 +224,31 @@ router.get(
           trackingId: true,
           status: true,
           category: { select: { id: true, name: true } },
+          feeCategory: {
+            select: {
+              id: true,
+              code: true,
+              name: true,
+              academicYear: true,
+              tuitionFee: true,
+              developmentFee: true,
+              otherFee: true,
+              insuranceFee: true,
+              note: true,
+            },
+          },
           admittedStudent: {
             select: {
               name: true,
               course: true,
               capNumber: true,
               admissionRound: true,
+              admissionCategory: true,
+              meritNo: true,
+              meritPercent: true,
+              gender: true,
+              technical: true,
+              deptCode: true,
               mobile: true,
               email: true,
               department: { select: { id: true, name: true } },
@@ -294,6 +318,19 @@ router.get(
         category: categoryName,
         categoryName,
         categoryConfirmed,
+        admissionCategory: journey.admittedStudent.admissionCategory ?? null,
+        meritNo: journey.admittedStudent.meritNo ?? null,
+        meritPercent:
+          journey.admittedStudent.meritPercent !== null &&
+          journey.admittedStudent.meritPercent !== undefined
+            ? Number(journey.admittedStudent.meritPercent)
+            : null,
+        gender: journey.admittedStudent.gender ?? null,
+        technical: journey.admittedStudent.technical ?? null,
+        deptCode: journey.admittedStudent.deptCode ?? null,
+        feeCategoryId: journey.feeCategory?.id ?? null,
+        feeCategoryName: journey.feeCategory?.name ?? null,
+        feeSummary: buildFeeSummary(journey.feeCategory),
         documents,
         capNumber: journey.admittedStudent.capNumber,
         admissionRound: journey.admittedStudent.admissionRound,
@@ -381,6 +418,20 @@ router.post(
       }
 
       const result = await prisma.$transaction(async (tx) => {
+        if (stage.order === 7) {
+          const currentJourney = await tx.journey.findUnique({
+            where: { id: journey.id },
+            select: { feeCategoryId: true },
+          });
+          if (!currentJourney?.feeCategoryId) {
+            throw new HttpError(
+              400,
+              "FEE_CATEGORY_REQUIRED",
+              "Select and save a Fee Category before completing Stage 7",
+            );
+          }
+        }
+
         if (stage.order > 1) {
           const prevStage = await tx.journeyStage.findFirst({
             where: {
@@ -755,6 +806,153 @@ router.patch(
         changed: true,
       });
     } catch (err) {
+      return next(err);
+    }
+  },
+);
+
+// 7a. List active fee categories for Stage 7 (A.Y. 2025-26)
+router.get(
+  "/fee-categories",
+  requireRole("STAFF"),
+  async (req, res, next) => {
+    try {
+      const feeCategories = await prisma.feeCategory.findMany({
+        where: { isActive: true },
+        orderBy: [{ sortOrder: "asc" }, { id: "asc" }],
+      });
+      return res.json({
+        feeCategories: feeCategories.map(formatFeeCategoryOption),
+      });
+    } catch (err) {
+      return next(err);
+    }
+  },
+);
+
+// 7b. Select or update Fee Category (Stage 7 staff only, ONLY while Stage 7 is PENDING)
+router.patch(
+  "/journeys/:trackingId/fee-category",
+  requireRole("STAFF"),
+  async (req, res, next) => {
+    const parsed = feeCategoryPatchSchema.safeParse(req.body ?? {});
+    if (!parsed.success) {
+      return sendError(
+        res,
+        400,
+        "VALIDATION_ERROR",
+        "Valid numeric feeCategoryId is required",
+      );
+    }
+
+    const trackingId = String(req.params.trackingId || "").trim().toUpperCase();
+    const { feeCategoryId } = parsed.data;
+
+    try {
+      const stage7Assignment = await prisma.staffStage.findFirst({
+        where: {
+          userId: req.user.id,
+          stage: { order: 7 },
+        },
+        select: { stageId: true },
+      });
+
+      if (!stage7Assignment) {
+        return sendError(
+          res,
+          403,
+          "NOT_ASSIGNED",
+          "Only staff assigned to Step 7 (Fees Payment) can set Fee Category",
+        );
+      }
+
+      const outcome = await prisma.$transaction(async (tx) => {
+        const [journey, nextFee] = await Promise.all([
+          tx.journey.findUnique({
+            where: { trackingId },
+            select: {
+              id: true,
+              trackingId: true,
+              status: true,
+              feeCategoryId: true,
+              feeCategory: { select: { name: true } },
+              journeyStages: {
+                where: { stageId: stage7Assignment.stageId },
+                select: { status: true },
+              },
+            },
+          }),
+          tx.feeCategory.findUnique({
+            where: { id: feeCategoryId },
+          }),
+        ]);
+
+        if (!journey) {
+          throw new HttpError(404, "JOURNEY_NOT_FOUND", "Journey not found");
+        }
+        if (journey.status !== "IN_PROGRESS") {
+          throw new HttpError(
+            409,
+            "JOURNEY_NOT_IN_PROGRESS",
+            "Fee Category can only be changed while the journey is in progress",
+          );
+        }
+        const stage7State = journey.journeyStages[0]?.status;
+        if (stage7State !== "PENDING") {
+          throw new HttpError(
+            409,
+            "STAGE_NOT_PENDING",
+            "Fee Category can only be selected or changed while Stage 7 is pending",
+          );
+        }
+        if (!nextFee) {
+          throw new HttpError(404, "FEE_CATEGORY_NOT_FOUND", "Fee category not found");
+        }
+        if (!nextFee.isActive) {
+          throw new HttpError(
+            409,
+            "FEE_CATEGORY_INACTIVE",
+            "Inactive fee categories cannot be newly assigned",
+          );
+        }
+
+        if (journey.feeCategoryId === nextFee.id) {
+          return {
+            trackingId: journey.trackingId,
+            feeCategory: formatFeeCategoryOption(nextFee),
+            feeSummary: buildFeeSummary(nextFee),
+            changed: false,
+          };
+        }
+
+        await tx.journey.update({
+          where: { id: journey.id },
+          data: { feeCategoryId: nextFee.id },
+        });
+        await tx.activityLog.create({
+          data: {
+            journeyId: journey.id,
+            stageId: stage7Assignment.stageId,
+            action: "FEE_CATEGORY_CHANGED",
+            previousValue: journey.feeCategory?.name ?? null,
+            newValue: nextFee.name,
+            performedById: req.user.id,
+          },
+        });
+
+        return {
+          trackingId: journey.trackingId,
+          feeCategory: formatFeeCategoryOption(nextFee),
+          feeSummary: buildFeeSummary(nextFee),
+          changed: true,
+        };
+      });
+
+      return res.json(outcome);
+    } catch (err) {
+      if (err instanceof HttpError) {
+        return sendError(res, err.statusCode, err.code, err.message);
+      }
       return next(err);
     }
   },

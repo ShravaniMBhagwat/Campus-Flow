@@ -58,10 +58,24 @@ export async function authenticateStudent(req, res, next) {
         status: true,
         categoryId: true,
         category: { select: { name: true } },
+        feeCategory: {
+          select: {
+            id: true,
+            code: true,
+            name: true,
+            academicYear: true,
+            tuitionFee: true,
+            developmentFee: true,
+            otherFee: true,
+            insuranceFee: true,
+            note: true,
+          },
+        },
         admittedStudent: {
           select: {
             name: true,
             course: true,
+            admissionCategory: true,
             departmentId: true,
             department: {
               select: {

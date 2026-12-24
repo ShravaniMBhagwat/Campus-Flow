@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useAuth } from "../context/AuthContext.jsx";
 import {
+  exportAdminStudentsCsvRequest,
   fetchAdminCategoriesRequest,
   fetchAdminDepartmentsRequest,
   fetchAdminJourneyRequest,
@@ -35,6 +36,7 @@ export function useAdminStudents() {
   const [rows, setRows] = useState([]);
   const [totalRows, setTotalRows] = useState(0);
   const [unlocking, setUnlocking] = useState(false);
+  const [exporting, setExporting] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [forbidden, setForbidden] = useState(false);
@@ -277,6 +279,15 @@ export function useAdminStudents() {
       rows.map((row, idx) => ({
         rowKey: row.trackingId || `not-started-${page}-${idx}-${row.name}`,
         studentId: row.studentId,
+        capNumber: row.capNumber || "—",
+        meritNo: row.meritNo ?? null,
+        meritPercent: row.meritPercent ?? null,
+        gender: row.gender ?? null,
+        technical: row.technical ?? null,
+        admissionCategory: row.admissionCategory ?? null,
+        feeCategoryName: row.feeCategoryName ?? null,
+        deptCode: row.deptCode ?? null,
+        admissionRound: row.admissionRound || "—",
         trackingId: row.trackingId,
         name: row.name,
         departmentName: row.departmentName,
@@ -341,6 +352,13 @@ export function useAdminStudents() {
       course: rawJourney.course,
       departmentName: rawJourney.department?.name || "",
       categoryName: rawJourney.category?.name || null,
+      admissionCategory: rawJourney.admissionCategory ?? null,
+      meritNo: rawJourney.meritNo ?? null,
+      meritPercent: rawJourney.meritPercent ?? null,
+      gender: rawJourney.gender ?? null,
+      technical: rawJourney.technical ?? null,
+      deptCode: rawJourney.deptCode ?? null,
+      feeSummary: rawJourney.feeSummary || null,
       capNumber: rawJourney.capNumber,
       admissionRound: rawJourney.admissionRound,
       // Mask mobile except last 2 digits on detail inspection.
@@ -418,6 +436,36 @@ export function useAdminStudents() {
     [loadStudents],
   );
 
+  const exportCsv = useCallback(async () => {
+    setExporting(true);
+    try {
+      const { blob, filename } = await exportAdminStudentsCsvRequest({
+        search: debouncedSearch,
+        departmentId,
+        categoryId,
+        status,
+        stageOrder,
+        sort,
+      });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = filename;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      return { ok: true };
+    } catch (err) {
+      return {
+        ok: false,
+        message: err?.message || "Could not export student list.",
+      };
+    } finally {
+      setExporting(false);
+    }
+  }, [debouncedSearch, departmentId, categoryId, status, stageOrder, sort]);
+
   return {
     departments,
     categories,
@@ -456,5 +504,7 @@ export function useAdminStudents() {
     retry,
     unlocking,
     unlockStudent,
+    exporting,
+    exportCsv,
   };
 }

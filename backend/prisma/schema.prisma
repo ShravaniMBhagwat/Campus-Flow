@@ -26,6 +26,7 @@ enum ActivityAction {
   STAGE_COMPLETED
   STAGE_RESET
   CATEGORY_CHANGED
+  FEE_CATEGORY_CHANGED
 }
 
 enum DocumentKind {
@@ -136,6 +137,23 @@ model CategoryDocument {
   @@index([documentId])
 }
 
+model FeeCategory {
+  id             Int       @id @default(autoincrement())
+  code           String    @unique
+  name           String    @unique
+  academicYear   String
+  tuitionFee     Int
+  developmentFee Int
+  otherFee       Int
+  insuranceFee   Int       @default(237)
+  note           String?
+  sortOrder      Int
+  isActive       Boolean   @default(true)
+  journeys       Journey[]
+
+  @@index([isActive, sortOrder])
+}
+
 model AdmittedStudent {
   id                Int                @id @default(autoincrement())
   capNumber         String             @unique
@@ -145,6 +163,12 @@ model AdmittedStudent {
   department        Department         @relation(fields: [departmentId], references: [id], onDelete: Restrict)
   categoryId        Int?
   category          AdmissionCategory? @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+  admissionCategory String?
+  meritNo           Int?
+  meritPercent      Decimal?           @db.Decimal(6, 2)
+  gender            String?
+  technical         String?
+  deptCode          String?
   admissionRound    String
   mobile            String
   email             String
@@ -164,6 +188,8 @@ model Journey {
   admittedStudent   AdmittedStudent    @relation(fields: [admittedStudentId], references: [id], onDelete: Restrict)
   categoryId        Int?
   category          AdmissionCategory? @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+  feeCategoryId     Int?
+  feeCategory       FeeCategory?       @relation(fields: [feeCategoryId], references: [id], onDelete: Restrict)
   status            JourneyStatus      @default(IN_PROGRESS)
   createdAt         DateTime           @default(now()) @db.Timestamptz
   completedAt       DateTime?          @db.Timestamptz
@@ -171,6 +197,7 @@ model Journey {
   activityLogs      ActivityLog[]
 
   @@index([categoryId])
+  @@index([feeCategoryId])
   @@index([status])
 }
 

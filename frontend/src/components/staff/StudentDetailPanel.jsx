@@ -9,8 +9,10 @@ import {
   X,
 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
+import { Alert } from "../ui/Alert.jsx";
 import { Button } from "../ui/Button.jsx";
 import { ErrorState } from "../ui/ErrorState.jsx";
+import { FeeBreakdownCard } from "../ui/FeeBreakdownCard.jsx";
 import { MonoTag } from "../ui/MonoTag.jsx";
 import { RouteLine } from "../ui/RouteLine.jsx";
 import { Select } from "../ui/Select.jsx";
@@ -30,6 +32,9 @@ function formatHistoryAction(entry) {
   if (entry.action === "CATEGORY_CHANGED") {
     return `Category verified at Step ${entry.stageId}`;
   }
+  if (entry.action === "FEE_CATEGORY_CHANGED") {
+    return `Fee category updated at Step ${entry.stageId}`;
+  }
   return entry.stageName;
 }
 
@@ -46,7 +51,7 @@ function historyTagText(entry) {
   if (entry.action === "STAGE_RESET") {
     return `${entry.previousStatus} → ${entry.newStatus}`;
   }
-  return `${entry.previousStatus} → ${entry.newStatus}`;
+  return `${entry.previousStatus || "Unset"} → ${entry.newStatus}`;
 }
 
 export function StudentDetailPanel({
@@ -58,13 +63,16 @@ export function StudentDetailPanel({
   activeStage,
   activeTab,
   categories = [],
+  feeCategories = [],
   canChangeCategory = false,
+  canEditFeeCategory = false,
   loading = false,
   error = "",
   submitting = false,
   onRetry,
   onClose,
   onCategorySave,
+  onFeeCategorySave,
   onRequestComplete,
   onRequestCorrect,
 }) {
@@ -85,6 +93,12 @@ export function StudentDetailPanel({
   const [draftCategoryValue, setDraftCategoryValue] = useState(
     currentCategoryOptionValue,
   );
+  const currentFeeCategoryValue = student?.feeCategoryId
+    ? String(student.feeCategoryId)
+    : "";
+  const [draftFeeCategoryValue, setDraftFeeCategoryValue] = useState(
+    currentFeeCategoryValue,
+  );
   const [isMobileViewport, setIsMobileViewport] = useState(() =>
     typeof window !== "undefined" ? window.innerWidth < 1024 : false,
   );
@@ -94,6 +108,10 @@ export function StudentDetailPanel({
   useEffect(() => {
     setDraftCategoryValue(currentCategoryOptionValue);
   }, [student?.id, student?.category, currentCategoryOptionValue]);
+
+  useEffect(() => {
+    setDraftFeeCategoryValue(currentFeeCategoryValue);
+  }, [student?.id, student?.feeCategoryId, currentFeeCategoryValue]);
 
   const isOpen = panelOpen || Boolean(student);
 
@@ -196,6 +214,19 @@ export function StudentDetailPanel({
   const hasUnsavedCategory =
     Boolean(canChangeCategory && normalizedCategories.length > 0) &&
     draftCategoryValue !== currentCategoryOptionValue;
+
+  const selectedFeeOption = feeCategories.find(
+    (fc) => String(fc.id) === draftFeeCategoryValue,
+  );
+  const hasUnsavedFeeCategory =
+    Boolean(canEditFeeCategory) &&
+    draftFeeCategoryValue !== currentFeeCategoryValue;
+  const isMaleGender = /^(m|male)$/i.test(String(student?.gender || "").trim());
+  const showMaleGirlsFeeWarning = Boolean(
+    canEditFeeCategory && isMaleGender && selectedFeeOption?.isGirlsQuota,
+  );
+  const missingStage7FeeCategory =
+    stageOrder === 7 && canCompleteCurrentStage && !student?.feeCategoryId;
 
   const content = (
     <div
@@ -322,6 +353,42 @@ export function StudentDetailPanel({
                 </div>
                 <div>
                   <dt className="font-mono text-[11px] uppercase tracking-wider text-muted">
+                    Admission category (SeatType)
+                  </dt>
+                  <dd className="mt-0.5 font-mono text-ink">
+                    {student.admissionCategory || "—"}
+                  </dd>
+                </div>
+                <div>
+                  <dt className="font-mono text-[11px] uppercase tracking-wider text-muted">
+                    Fee category
+                  </dt>
+                  <dd className="mt-0.5 font-medium text-ink">
+                    {student.feeCategoryName || "To be confirmed"}
+                  </dd>
+                </div>
+                {(student.gender || student.meritNo !== null) && (
+                  <div>
+                    <dt className="font-mono text-[11px] uppercase tracking-wider text-muted">
+                      Gender / Merit
+                    </dt>
+                    <dd className="mt-0.5 font-mono text-ink">
+                      {[
+                        student.gender ? `Gender: ${student.gender}` : null,
+                        student.meritNo !== null && student.meritNo !== undefined
+                          ? `Merit #${student.meritNo}`
+                          : null,
+                        student.meritPercent !== null && student.meritPercent !== undefined
+                          ? `${student.meritPercent}%`
+                          : null,
+                      ]
+                        .filter(Boolean)
+                        .join(" · ") || "—"}
+                    </dd>
+                  </div>
+                )}
+                <div>
+                  <dt className="font-mono text-[11px] uppercase tracking-wider text-muted">
                     Mobile (detail only)
                   </dt>
                   <dd className="mt-0.5 flex items-center gap-1.5 font-mono text-ink">
@@ -410,18 +477,110 @@ export function StudentDetailPanel({
               </section>
             )}
 
+            {/* Fee Category selection (Step 7 PENDING only) & Fee Breakdown (A.Y. 2025-26) */}
+            {(stageOrder === 7 || student.feeSummary?.selected) && (
+              <section
+                aria-label="Fee category and breakdown"
+                className="space-y-3"
+              >
+                {canEditFeeCategory && feeCategories.length > 0 && (
+                  <div className="rounded-control border border-border bg-surface p-3.5 space-y-2.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <label
+                        htmlFor="detail-fee-category-select"
+                        className="inline-flex items-center gap-1.5 text-xs font-semibold text-ink"
+                      >
+                        <Tag size={14} strokeWidth={1.75} className="text-brand" aria-hidden="true" />
+                        <span>Select fee category (A.Y. 2025-26)</span>
+                      </label>
+                      <MonoTag variant="info">STEP 7</MonoTag>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-2">
+                      <Select
+                        id="detail-fee-category-select"
+                        value={draftFeeCategoryValue}
+                        disabled={submitting}
+                        onChange={(e) => setDraftFeeCategoryValue(e.target.value)}
+                        options={[
+                          ...(!currentFeeCategoryValue
+                            ? [{ value: "", label: "Select Fee Category..." }]
+                            : []),
+                          ...feeCategories.map((fc) => ({
+                            value: String(fc.id),
+                            label: `${fc.name} — ₹${Number(fc.totalPayable).toLocaleString("en-IN")}`,
+                          })),
+                        ]}
+                        className="min-w-0 flex-1"
+                      />
+                      <Button
+                        type="button"
+                        variant={hasUnsavedFeeCategory ? "primary" : "secondary"}
+                        size="sm"
+                        disabled={submitting || !selectedFeeOption || !hasUnsavedFeeCategory}
+                        onClick={() =>
+                          onFeeCategorySave?.(
+                            student.id,
+                            selectedFeeOption?.id,
+                            selectedFeeOption?.name,
+                          )
+                        }
+                      >
+                        Save
+                      </Button>
+                      {hasUnsavedFeeCategory && (
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="sm"
+                          disabled={submitting}
+                          onClick={() => setDraftFeeCategoryValue(currentFeeCategoryValue)}
+                        >
+                          Discard
+                        </Button>
+                      )}
+                    </div>
+
+                    {showMaleGirlsFeeWarning && (
+                      <Alert variant="warn" title="Gender eligibility warning">
+                        Recorded gender is {student.gender}, but &ldquo;{selectedFeeOption.name}&rdquo; is marked for girls ({selectedFeeOption.note || "eligible students only, as per Government GR"}). Verify eligibility before saving.
+                      </Alert>
+                    )}
+
+                    {hasUnsavedFeeCategory && (
+                      <p role="status" className="text-xs font-medium text-current">
+                        Unsaved Fee Category change. Save or discard before marking Step 7 complete.
+                      </p>
+                    )}
+                  </div>
+                )}
+
+                <FeeBreakdownCard feeSummary={student.feeSummary} compact />
+              </section>
+            )}
+
             {/* Primary & Secondary stage actions */}
             {(canCompleteCurrentStage || canCorrectThisStage) && (
               <section
                 aria-label="Stage actions"
                 className="rounded-control border border-border bg-surface-subtle p-3.5 space-y-2"
               >
+                {missingStage7FeeCategory && (
+                  <p role="status" className="text-xs font-medium text-current">
+                    Select and save a Fee Category above before marking Step 7 complete.
+                  </p>
+                )}
                 {canCompleteCurrentStage && (
                   <Button
                     type="button"
                     variant="primary"
                     fullWidth
-                    disabled={submitting || hasUnsavedCategory}
+                    disabled={
+                      submitting ||
+                      hasUnsavedCategory ||
+                      hasUnsavedFeeCategory ||
+                      missingStage7FeeCategory
+                    }
                     onClick={onRequestComplete}
                   >
                     <CheckCircle2 size={16} strokeWidth={1.75} aria-hidden="true" />

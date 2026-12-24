@@ -138,7 +138,7 @@ const createdStudentIds = [];
 
 try {
   // Run seed twice upfront before creating test journeys
-  await runTest("Double seed leaves exactly 11 real categories and 0 dummy ones", async () => {
+  await runTest("Double seed leaves exactly 12 real categories (including SEBC), 15 fee categories, and 0 dummy ones", async () => {
     execFileSync(process.execPath, ["prisma/seed.js"], {
       cwd: backendDir,
       stdio: "pipe",
@@ -148,11 +148,19 @@ try {
       stdio: "pipe",
     });
 
-    const categories = await prisma.admissionCategory.findMany({
-      orderBy: { id: "asc" },
-      select: { id: true, name: true },
-    });
-    assert.equal(categories.length, 11, `Expected 11 categories, got ${categories.length}`);
+    const [categories, feeCategories] = await Promise.all([
+      prisma.admissionCategory.findMany({
+        orderBy: { id: "asc" },
+        select: { id: true, name: true },
+      }),
+      prisma.feeCategory.findMany({
+        orderBy: { sortOrder: "asc" },
+        select: { id: true, code: true, name: true },
+      }),
+    ]);
+    assert.equal(categories.length, 12, `Expected 12 categories, got ${categories.length}`);
+    assert.ok(categories.some((c) => c.name === "SEBC"), "SEBC category must exist");
+    assert.equal(feeCategories.length, 15, `Expected 15 fee categories, got ${feeCategories.length}`);
     const dummyLeft = categories.filter((c) => c.name.startsWith("Dummy Category"));
     assert.equal(dummyLeft.length, 0, "No Dummy Category rows may remain");
   });
@@ -217,11 +225,12 @@ try {
   const staffToken = loginRes.data.token;
   const stage1Id = loginRes.data.user.stageIds[0];
 
-  await runTest("GET /api/staff/categories returns 11 real categories with Open first", async () => {
+  await runTest("GET /api/staff/categories returns 12 real categories with Open first", async () => {
     const res = await apiJson(baseUrl, "/api/staff/categories", { token: staffToken });
     assert.equal(res.status, 200);
-    assert.equal(res.data.categories.length, 11);
+    assert.equal(res.data.categories.length, 12);
     assert.equal(res.data.categories[0].name, "Open");
+    assert.ok(res.data.categories.some((c) => c.name === "SEBC"));
     assert.ok(
       res.data.categories.every((c) => !c.name.startsWith("Dummy")),
       "No dummy categories in staff list",

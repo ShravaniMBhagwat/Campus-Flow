@@ -12,6 +12,7 @@ import { useEffect, useRef, useState } from "react";
 import { StudentLayout } from "../layout/StudentLayout.jsx";
 import { Button } from "../ui/Button.jsx";
 import { ErrorState } from "../ui/ErrorState.jsx";
+import { FeeBreakdownCard } from "../ui/FeeBreakdownCard.jsx";
 import { FloorBadge } from "../ui/FloorBadge.jsx";
 import { IconTile } from "../ui/IconTile.jsx";
 import { RouteLine } from "../ui/RouteLine.jsx";
@@ -113,6 +114,7 @@ function isPhoneConfirmed(phone) {
 
 export function StudentJourneyView({
   student,
+  feeSummary = null,
   completed = false,
   currentStageOrder = 1,
   activeStage = null,
@@ -368,6 +370,11 @@ export function StudentJourneyView({
                       )}
                     </div>
                   )}
+                  {student.admissionCategory && (
+                    <p className="font-mono text-[11px] uppercase tracking-wider text-muted">
+                      Admission category: {student.admissionCategory}
+                    </p>
+                  )}
                 </div>
 
                 <div className="border-t border-border pt-3.5">
@@ -504,6 +511,21 @@ export function StudentJourneyView({
                   showStatusIcons
                   reducedMotionOverride={reducedMotionOverride}
                   ariaLabel="Your ten admission steps"
+                />
+              </section>
+
+              {/* Fee Breakdown (A.Y. 2025-26, display only) */}
+              <section
+                aria-label="Fee breakdown"
+                className="scroll-mt-[calc(var(--student-header-height,72px)+12px)] rounded-panel border border-border bg-surface p-5 shadow-card space-y-3"
+              >
+                <SectionTitle
+                  title="Fee details"
+                  description="Selected at Step 7 (Fees Payment). Display only."
+                />
+                <FeeBreakdownCard
+                  feeSummary={feeSummary}
+                  title="Tuition & insurance breakdown"
                 />
               </section>
 

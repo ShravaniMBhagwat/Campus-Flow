@@ -45,7 +45,8 @@ async function runTest(name, fn) {
     const detail = await fn();
     record(name, true, detail || "");
   } catch (err) {
-    record(name, false, err.message);
+    const loc = err.stack?.split("\n").find((l) => l.includes("test-import.js"))?.trim() || "";
+    record(name, false, `${err.message}${loc ? ` (${loc})` : ""}`);
   }
 }
 
@@ -309,8 +310,10 @@ try {
   const catA = activeCategories[0];
   const catB = activeCategories[1];
 
-  const inactiveCat = await prisma.admissionCategory.create({
-    data: { name: "IMP_INACTIVE_CAT_TEST", isActive: false },
+  const inactiveCat = await prisma.admissionCategory.upsert({
+    where: { name: "IMP_INACTIVE_CAT_TEST" },
+    update: { isActive: false },
+    create: { name: "IMP_INACTIVE_CAT_TEST", isActive: false },
   });
   inactiveCategoryId = inactiveCat.id;
 
@@ -633,6 +636,114 @@ try {
     assert.equal(res2.status, 200);
     assert.equal(res2.data.summary.updatedCount, 5000);
     return `5,000 inserts in ${insertMs}ms, 5,000 updates in ${updateMs}ms`;
+  });
+
+  await runTest("8. Merit-list .xlsx headers, ...Engineering mapping, SEBC, empty Course rule & optional field preservation", async () => {
+    const deptCountBefore = await prisma.department.count();
+    const xlsxMerit = buildMinimalXlsx([
+      [
+        "SrNo",
+        "MeritNo",
+        "Merit %",
+        "Application ID",
+        "Name of the Candidate",
+        "Gender",
+        "Technical",
+        "Category",
+        "SeatType",
+        "Dept Code",
+        "Department",
+        "Admission Round",
+        "Mobile Number",
+        "Email ID",
+      ],
+      [
+        1,
+        12345,
+        87.65,
+        "IMP000401",
+        "Merit Student One",
+        "F",
+        "N",
+        "SEBC",
+        "^ NLSEBCH",
+        "522624610",
+        "Information Technology Engineering",
+        "CAP Round 1",
+        9876500401,
+        "merit401@example.com",
+      ],
+    ]);
+
+    const resMerit = await uploadFile(baseUrl, "/api/admin/students/import", {
+      token: adminToken,
+      filename: "merit-list.xlsx",
+      buffer: xlsxMerit,
+      mimeType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    });
+    assert.equal(resMerit.status, 200);
+    assert.equal(resMerit.data.summary.newCount, 1);
+
+    const deptCountAfter = await prisma.department.count();
+    assert.equal(deptCountAfter, deptCountBefore, "Must never create new departments");
+
+    const savedMerit = await prisma.admittedStudent.findUnique({
+      where: { capNumber: "IMP000401" },
+      include: { department: true, category: true },
+    });
+    assert.equal(savedMerit?.department?.name, "Information Technology");
+    assert.equal(savedMerit?.category?.name, "SEBC");
+    assert.equal(savedMerit?.admissionCategory, "^ NLSEBCH");
+    assert.equal(savedMerit?.meritNo, 12345);
+    assert.equal(Number(savedMerit?.meritPercent), 87.65);
+    assert.equal(savedMerit?.gender, "F");
+    assert.equal(savedMerit?.technical, "N");
+    assert.equal(savedMerit?.deptCode, "522624610");
+
+    // Re-import using 8-column CSV without optional columns -> must preserve optional fields
+    const reimportCsv = Buffer.from(
+      [
+        HEADER,
+        `Merit Student Renamed,IMP000401,B.Tech,${deptA.name},${catA.name},CAP Round 2,9876500401,merit401@example.com`,
+      ].join("\n"),
+    );
+    const resReimport = await uploadFile(baseUrl, "/api/admin/students/import", {
+      token: adminToken,
+      filename: "reimport-8col.csv",
+      buffer: reimportCsv,
+      mimeType: "text/csv",
+    });
+    assert.equal(resReimport.status, 200);
+    assert.equal(resReimport.data.summary.updatedCount, 1);
+
+    const afterReimport = await prisma.admittedStudent.findUnique({
+      where: { capNumber: "IMP000401" },
+    });
+    assert.equal(afterReimport?.name, "Merit Student Renamed");
+    assert.equal(afterReimport?.course, "B.Tech");
+    assert.equal(afterReimport?.admissionCategory, "^ NLSEBCH");
+    assert.equal(afterReimport?.meritNo, 12345);
+    assert.equal(Number(afterReimport?.meritPercent), 87.65);
+    assert.equal(afterReimport?.gender, "F");
+
+    // 8-column layout still requires Course
+    const emptyCourse8Col = Buffer.from(
+      [
+        HEADER,
+        `Empty Course 8Col,IMP000402,,${deptA.name},${catA.name},CAP Round 1,9876500402,merit402@example.com`,
+      ].join("\n"),
+    );
+    const bad8Col = await uploadFile(baseUrl, "/api/admin/students/import/preview", {
+      token: adminToken,
+      filename: "missing-course-8col.csv",
+      buffer: emptyCourse8Col,
+      mimeType: "text/csv",
+    });
+    assert.equal(bad8Col.status, 200);
+    assert.equal(bad8Col.data.canConfirm, false);
+    assert.ok(bad8Col.data.errors.some((e) => e.field === "Course"));
+
+    return "merit xlsx, ...Engineering map, SEBC, optional preservation & 8-col Course guard verified";
   });
 } finally {
   if (server) {
