@@ -1,6 +1,7 @@
 import { Router } from "express";
 import { z } from "zod";
 import { prisma } from "../lib/prisma.js";
+import { sortStaffEntries } from "../lib/sortStaff.js";
 import { authenticate } from "../middleware/authenticate.js";
 import { adminRateLimiter } from "../middleware/rateLimiters.js";
 import { requireRole } from "../middleware/requireRole.js";
@@ -230,20 +231,24 @@ router.get("/overview", async (req, res, next) => {
       busiestStageOrder,
       correctionsLogged: correctionCount[0]?.count || 0,
       departmentRows,
-      staffCompletions: staff.map((entry) => {
-        const assignedStages = entry.staffStages
-          .map((assignment) => assignment.stage.order)
-          .sort((a, b) => a - b);
-        const completionCount = [...(completionsByStaff.get(entry.id)?.values() || [])]
-          .reduce((sum, count) => sum + count, 0);
-        return {
-          staffId: entry.id,
-          name: entry.name,
-          stageOrders: assignedStages,
-          completions: completionCount,
-          corrections: correctionsByStaff.get(entry.id) || 0,
-        };
-      }),
+      staffCompletions: sortStaffEntries(
+        staff.map((entry) => {
+          const assignedStages = entry.staffStages
+            .map((assignment) => assignment.stage.order)
+            .sort((a, b) => a - b);
+          const completionCount = [...(completionsByStaff.get(entry.id)?.values() || [])]
+            .reduce((sum, count) => sum + count, 0);
+          return {
+            staffId: entry.id,
+            name: entry.name,
+            stageOrders: assignedStages,
+            completions: completionCount,
+            corrections: correctionsByStaff.get(entry.id) || 0,
+          };
+        }),
+        (entry) => entry.stageOrders,
+        (entry) => entry.staffId,
+      ),
       recentActivity: recentLogs.map((log) => ({
         time: log.createdAt,
         staffName: log.performedBy.name,
@@ -617,20 +622,24 @@ router.get("/staff-report", async (req, res, next) => {
     );
 
     return res.json({
-      staff: staff.map((person) => ({
-        staffId: person.id,
-        name: person.name,
-        assignedStages: person.staffStages.map(({ stage }) => ({
-          order: stage.order,
-          name: stage.name,
+      staff: sortStaffEntries(
+        staff.map((person) => ({
+          staffId: person.id,
+          name: person.name,
+          assignedStages: person.staffStages.map(({ stage }) => ({
+            order: stage.order,
+            name: stage.name,
+          })),
+          completions: person.staffStages.map(({ stage }) => ({
+            stageOrder: stage.order,
+            count: completionCounts.get(person.id)?.get(stage.id) || 0,
+          })),
+          corrections: correctionsByStaff.get(person.id) || 0,
+          lastActivityAt: lastActivityByStaff.get(person.id) ?? null,
         })),
-        completions: person.staffStages.map(({ stage }) => ({
-          stageOrder: stage.order,
-          count: completionCounts.get(person.id)?.get(stage.id) || 0,
-        })),
-        corrections: correctionsByStaff.get(person.id) || 0,
-        lastActivityAt: lastActivityByStaff.get(person.id) ?? null,
-      })),
+        (entry) => entry.assignedStages.map((s) => s.order),
+        (entry) => entry.staffId,
+      ),
     });
   } catch (err) {
     return next(err);

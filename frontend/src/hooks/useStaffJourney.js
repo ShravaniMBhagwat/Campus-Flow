@@ -112,6 +112,7 @@ export function useStaffJourney({
           setRawJourney(null);
           setDetailError("");
           onUnavailableRef.current?.("This student is no longer at your stage.");
+          onRefreshQueueRef.current?.();
           return null;
         }
         if (!silent) {
@@ -166,15 +167,34 @@ export function useStaffJourney({
         if (err?.status === 401) {
           return { ok: false, unauthorized: true };
         }
-        if (err?.status === 409 && err?.code === "STAGE_NOT_PENDING") {
+        if (err?.status === 409) {
           await Promise.all([
             onRefreshQueueRef.current?.(),
             loadJourney(trackingId, { silent: true }),
           ]);
           return {
             ok: false,
-            alreadyUpdated: true,
-            message: "This stage was already updated.",
+            uncertain: err?.code === "STAGE_NOT_COMPLETED",
+            message:
+              err?.code === "STAGE_NOT_COMPLETED"
+                ? "This stage is no longer completed. Showing the latest status."
+                : err?.message || "Could not reset this stage.",
+          };
+        }
+        if (err?.status === 409) {
+          await Promise.all([
+            onRefreshQueueRef.current?.(),
+            loadJourney(trackingId, { silent: true }),
+          ]);
+          return {
+            ok: false,
+            alreadyUpdated: err?.code === "STAGE_NOT_PENDING" || err?.code === "PREVIOUS_STAGE_INCOMPLETE",
+            message:
+              err?.code === "PREVIOUS_STAGE_INCOMPLETE"
+                ? "This stage was locked again after an earlier step was reverted."
+                : err?.code === "STAGE_NOT_PENDING"
+                  ? "This stage was already updated."
+                  : err?.message || "Could not complete this stage.",
           };
         }
         if (isNetworkOrTimeoutError(err)) {
@@ -224,6 +244,20 @@ export function useStaffJourney({
         if (err?.status === 401) {
           return { ok: false, unauthorized: true };
         }
+        if (err?.status === 409) {
+          await Promise.all([
+            onRefreshQueueRef.current?.(),
+            loadJourney(trackingId, { silent: true }),
+          ]);
+          return {
+            ok: false,
+            uncertain: err?.code === "STAGE_NOT_COMPLETED",
+            message:
+              err?.code === "STAGE_NOT_COMPLETED"
+                ? "This stage is no longer completed. Showing the latest status."
+                : err?.message || "Could not reset this stage.",
+          };
+        }
         if (isNetworkOrTimeoutError(err)) {
           const [refetched] = await Promise.all([
             loadJourney(trackingId, { silent: true }),
@@ -269,6 +303,20 @@ export function useStaffJourney({
       } catch (err) {
         if (err?.status === 401) {
           return { ok: false, unauthorized: true };
+        }
+        if (err?.status === 409) {
+          await Promise.all([
+            onRefreshQueueRef.current?.(),
+            loadJourney(trackingId, { silent: true }),
+          ]);
+          return {
+            ok: false,
+            uncertain: err?.code === "STAGE_NOT_COMPLETED",
+            message:
+              err?.code === "STAGE_NOT_COMPLETED"
+                ? "This stage is no longer completed. Showing the latest status."
+                : err?.message || "Could not reset this stage.",
+          };
         }
         if (isNetworkOrTimeoutError(err)) {
           const [refetched] = await Promise.all([

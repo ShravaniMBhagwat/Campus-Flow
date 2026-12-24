@@ -42,7 +42,12 @@ export function DataTable({
       if (typeof av === "number" && typeof bv === "number") {
         return (av - bv) * factor;
       }
-      return String(av).localeCompare(String(bv)) * factor;
+      return (
+        String(av).localeCompare(String(bv), undefined, {
+          numeric: true,
+          sensitivity: "base",
+        }) * factor
+      );
     });
   }, [columns, onSortChange, rows, sort]);
 

@@ -156,6 +156,7 @@ export default function StaffQueuePage() {
 
     if (res.unauthorized) return { keepOpen: false };
     if (res.ok) {
+      journeyHook.closeJourney();
       const lockedNote =
         res.lockedStageOrders?.length > 0
           ? ` Locked stages: ${res.lockedStageOrders.join(", ")}.`

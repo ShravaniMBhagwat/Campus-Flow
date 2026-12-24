@@ -75,11 +75,11 @@ export function StudentDetailPanel({
   );
 
   const currentCategoryOptionValue = (() => {
-    if (!student?.category) return normalizedCategories[0]?.value || "";
+    if (!student?.category) return "";
     const match = normalizedCategories.find(
       (c) => c.label === student.category || c.value === String(student.category),
     );
-    return match ? match.value : normalizedCategories[0]?.value || "";
+    return match ? match.value : "";
   })();
 
   const [draftCategoryValue, setDraftCategoryValue] = useState(
@@ -186,20 +186,28 @@ export function StudentDetailPanel({
     sublabel: st.sublabel,
   }));
 
+  const viewedStage = (journey?.stages || []).find((st) => st.order === stageOrder);
   const selectedCategoryOption = normalizedCategories.find(
     (c) => c.value === draftCategoryValue,
   );
   const isSameCategory =
     Boolean(selectedCategoryOption) &&
     selectedCategoryOption.label === student?.category;
+  const hasUnsavedCategory =
+    Boolean(canChangeCategory && normalizedCategories.length > 0) &&
+    draftCategoryValue !== currentCategoryOptionValue;
 
   const content = (
     <div
       ref={panelRef}
-      className="flex h-full flex-col bg-surface text-ink"
+      className={
+        isMobileViewport
+          ? "flex h-full min-h-0 flex-col bg-surface text-ink"
+          : "flex min-h-0 max-h-[calc(100vh-6.5rem)] flex-col bg-surface text-ink"
+      }
     >
       {/* Header */}
-      <div className="flex items-start justify-between gap-3 border-b border-border px-5 py-4">
+      <div className="flex shrink-0 items-start justify-between gap-3 border-b border-border px-5 py-4">
         <div className="min-w-0 flex-1 space-y-1">
           {isMobileViewport && (
             <button
@@ -227,14 +235,22 @@ export function StudentDetailPanel({
                   variant={
                     student.status === "COMPLETED"
                       ? "done"
-                      : student.currentStage === stageOrder
-                        ? "current"
-                        : "done"
+                      : viewedStage?.status === "locked"
+                        ? "locked"
+                        : viewedStage?.status === "current"
+                          ? "current"
+                          : viewedStage?.status === "done"
+                            ? "done"
+                            : student.currentStage === stageOrder
+                              ? "current"
+                              : "locked"
                   }
                   label={
                     student.status === "COMPLETED"
                       ? "Completed"
-                      : `Step ${student.currentStage}`
+                      : viewedStage?.status === "locked"
+                        ? `Locked · Step ${student.currentStage}`
+                        : `Step ${student.currentStage}`
                   }
                 />
               </div>
@@ -262,7 +278,7 @@ export function StudentDetailPanel({
       </div>
 
       {/* Scrollable detail body */}
-      <div className="flex-1 overflow-y-auto p-5 space-y-5">
+      <div className="min-h-0 flex-1 overflow-y-auto p-5 space-y-5">
         {loading && !student ? (
           <div className="space-y-4">
             <Skeleton className="h-24 w-full" />
@@ -348,17 +364,22 @@ export function StudentDetailPanel({
                     value={draftCategoryValue}
                     disabled={submitting}
                     onChange={(e) => setDraftCategoryValue(e.target.value)}
-                    options={normalizedCategories.map((cat) => ({
-                      value: cat.value,
-                      label: cat.label,
-                    }))}
+                    options={[
+                      ...(!currentCategoryOptionValue
+                        ? [{ value: "", label: "Select category" }]
+                        : []),
+                      ...normalizedCategories.map((cat) => ({
+                        value: cat.value,
+                        label: cat.label,
+                      })),
+                    ]}
                     className="min-w-0 flex-1"
                   />
                   <Button
                     type="button"
-                    variant="secondary"
+                    variant={hasUnsavedCategory ? "primary" : "secondary"}
                     size="sm"
-                    disabled={submitting}
+                    disabled={submitting || !selectedCategoryOption}
                     onClick={() =>
                       onCategorySave(
                         student.id,
@@ -367,9 +388,25 @@ export function StudentDetailPanel({
                       )
                     }
                   >
-                    {isSameCategory ? "Confirm category" : "Save category"}
+                    {isSameCategory ? "Confirm category" : "Save"}
                   </Button>
+                  {hasUnsavedCategory && (
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      disabled={submitting}
+                      onClick={() => setDraftCategoryValue(currentCategoryOptionValue)}
+                    >
+                      Discard
+                    </Button>
+                  )}
                 </div>
+                {hasUnsavedCategory && (
+                  <p role="status" className="text-xs font-medium text-current">
+                    Unsaved category change. Save or discard before marking this stage complete.
+                  </p>
+                )}
               </section>
             )}
 
@@ -384,7 +421,7 @@ export function StudentDetailPanel({
                     type="button"
                     variant="primary"
                     fullWidth
-                    disabled={submitting}
+                    disabled={submitting || hasUnsavedCategory}
                     onClick={onRequestComplete}
                   >
                     <CheckCircle2 size={16} strokeWidth={1.75} aria-hidden="true" />
@@ -526,7 +563,7 @@ export function StudentDetailPanel({
         role="dialog"
         aria-modal="true"
         aria-label={`Student detail for ${panelName}`}
-        className="fixed inset-0 z-40 overflow-hidden bg-surface lg:hidden"
+        className="fixed inset-0 z-40 flex flex-col overflow-hidden bg-surface lg:hidden"
       >
         {content}
       </div>

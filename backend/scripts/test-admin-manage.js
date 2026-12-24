@@ -554,6 +554,46 @@ try {
     return `inactiveCategoryBlocked=true`;
   });
 
+  await runTest("GET /api/admin/staff orders by assigned stage number then numeric name (staff2 before staff10)", async () => {
+    const [s10Res, s2Res] = await Promise.all([
+      request(baseUrl, "/api/admin/staff", {
+        method: "POST",
+        token: adminToken,
+        body: {
+          name: "QA Sort Staff 10",
+          email: `qa.list.staff10.${uniqueSuffix}@example.com`,
+          password: initialPass,
+          stageIds: [st1.id],
+        },
+      }),
+      request(baseUrl, "/api/admin/staff", {
+        method: "POST",
+        token: adminToken,
+        body: {
+          name: "QA Sort Staff 2",
+          email: `qa.list.staff2.${uniqueSuffix}@example.com`,
+          password: initialPass,
+          stageIds: [st1.id],
+        },
+      }),
+    ]);
+    assert.equal(s10Res.status, 201);
+    assert.equal(s2Res.status, 201);
+    createdUserIds.push(s10Res.data.user.id, s2Res.data.user.id);
+
+    const listRes = await request(baseUrl, "/api/admin/staff", { token: adminToken });
+    assert.equal(listRes.status, 200);
+    const list = listRes.data.users || [];
+    const idx2 = list.findIndex((u) => u.id === s2Res.data.user.id);
+    const idx10 = list.findIndex((u) => u.id === s10Res.data.user.id);
+    const idxStage2 = list.findIndex((u) => u.stages?.[0]?.order === 2);
+    const idxStage10 = list.findIndex((u) => u.stages?.[0]?.order === 10);
+    assert.ok(idx2 !== -1 && idx10 !== -1);
+    assert.ok(idx2 < idx10, `Expected staff2 (${idx2}) before staff10 (${idx10})`);
+    assert.ok(idx10 < idxStage2 && idxStage2 < idxStage10, "Expected stage 1 before stage 2 before stage 10");
+    return `order=[${idx2},${idx10},${idxStage2},${idxStage10}]`;
+  });
+
   await runTest("AdminAuditLog records changes cleanly without passwords or hashes", async () => {
     const auditRes = await request(baseUrl, "/api/admin/audit-logs?page=1&pageSize=50", {
       token: adminToken,

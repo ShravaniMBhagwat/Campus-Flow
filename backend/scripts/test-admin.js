@@ -59,6 +59,7 @@ async function main() {
   let originalStudentState = [];
   const createdStudentIds = new Set();
   const createdTrackingIds = new Set();
+  const createdStaffUserIds = [];
 
   try {
     if (env.NODE_ENV !== "development") {
@@ -626,7 +627,68 @@ async function main() {
       ),
       invalidStudents.map((response) => response.status).join("/"),
     );
+
+    const stage1Rec = expectedStages.find((s) => s.order === 1);
+    const suffix = Date.now();
+    const sortStaff10 = await prisma.user.create({
+      data: {
+        name: "QA Sort Staff 10",
+        email: `qa.sort.staff10.${suffix}@example.com`,
+        passwordHash: "not-used-login-hash",
+        role: "STAFF",
+        isActive: true,
+        staffStages: { create: [{ stageId: stage1Rec.id }] },
+      },
+    });
+    const sortStaff2 = await prisma.user.create({
+      data: {
+        name: "QA Sort Staff 2",
+        email: `qa.sort.staff2.${suffix}@example.com`,
+        passwordHash: "not-used-login-hash",
+        role: "STAFF",
+        isActive: true,
+        staffStages: { create: [{ stageId: stage1Rec.id }] },
+      },
+    });
+    createdStaffUserIds.push(sortStaff10.id, sortStaff2.id);
+
+    const [sortedOverviewRes, sortedReportRes] = await Promise.all([
+      request(baseUrl, "/api/admin/overview", { token: adminToken }),
+      request(baseUrl, "/api/admin/staff-report", { token: adminToken }),
+    ]);
+    const ovStaff = sortedOverviewRes.data?.staffCompletions || [];
+    const repStaff = sortedReportRes.data?.staff || [];
+    const ovS2Idx = ovStaff.findIndex((s) => s.staffId === sortStaff2.id);
+    const ovS10Idx = ovStaff.findIndex((s) => s.staffId === sortStaff10.id);
+    const repS2Idx = repStaff.findIndex((s) => s.staffId === sortStaff2.id);
+    const repS10Idx = repStaff.findIndex((s) => s.staffId === sortStaff10.id);
+    const stage2OvIdx = ovStaff.findIndex((s) => s.stageOrders?.[0] === 2);
+    const stage10OvIdx = ovStaff.findIndex((s) => s.stageOrders?.[0] === 10);
+    const stage2RepIdx = repStaff.findIndex((s) => s.assignedStages?.[0]?.order === 2);
+    const stage10RepIdx = repStaff.findIndex((s) => s.assignedStages?.[0]?.order === 10);
+    record(
+      "Overview & staff-report order by assigned stage number then numeric name (staff2 before staff10)",
+      ovS2Idx !== -1 &&
+        ovS10Idx !== -1 &&
+        ovS2Idx < ovS10Idx &&
+        ovS10Idx < stage2OvIdx &&
+        stage2OvIdx < stage10OvIdx &&
+        repS2Idx !== -1 &&
+        repS10Idx !== -1 &&
+        repS2Idx < repS10Idx &&
+        repS10Idx < stage2RepIdx &&
+        stage2RepIdx < stage10RepIdx,
+      `ov=[${ovS2Idx},${ovS10Idx},${stage2OvIdx},${stage10OvIdx}], rep=[${repS2Idx},${repS10Idx},${stage2RepIdx},${stage10RepIdx}]`,
+    );
   } finally {
+    if (createdStaffUserIds.length > 0) {
+      await prisma.staffStage.deleteMany({
+        where: { userId: { in: createdStaffUserIds } },
+      });
+      await prisma.user.deleteMany({
+        where: { id: { in: createdStaffUserIds } },
+      });
+    }
     if (createdStudentIds.size > 0 || createdTrackingIds.size > 0) {
       const createdJourneys = await prisma.journey.findMany({
         where: {

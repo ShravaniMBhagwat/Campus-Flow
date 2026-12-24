@@ -55,6 +55,7 @@ async function main() {
       mobile: true,
       name: true,
       email: true,
+      categoryId: true,
     },
   });
 
@@ -368,6 +369,27 @@ async function main() {
       `logs=${catLogsCount}, staff2Status=${staff2CatRes.status}`,
     );
 
+    const [catStaffDetail, catStudentDetail, catAdminDetail, catAdminList, dbJourneyCat, dbStudentCat] =
+      await Promise.all([
+        request(baseUrl, `/api/staff/journeys/${tA}`, { token: staffTokens[1] }),
+        request(baseUrl, "/api/student/journey", { token: studentTokenA }),
+        request(baseUrl, `/api/admin/journeys/${tA}`, { token: adminToken }),
+        request(baseUrl, `/api/admin/students?search=${encodeURIComponent(tA)}`, { token: adminToken }),
+        prisma.journey.findUnique({ where: { trackingId: tA }, select: { categoryId: true } }),
+        prisma.admittedStudent.findUnique({ where: { id: stA.id }, select: { categoryId: true } }),
+      ]);
+    const adminRowA = catAdminList.data?.rows?.find((r) => r.trackingId === tA);
+    record(
+      "Category change updates Journey.categoryId & all screens while AdmittedStudent.categoryId stays unchanged",
+      catStaffDetail.data?.categoryName === targetCatA.name &&
+        catStudentDetail.data?.categoryName === targetCatA.name &&
+        catAdminDetail.data?.category?.name === targetCatA.name &&
+        adminRowA?.categoryName === targetCatA.name &&
+        dbJourneyCat?.categoryId === targetCatA.id &&
+        dbStudentCat?.categoryId === stA.categoryId,
+      `journeyCat=${dbJourneyCat?.categoryId}, studentOrigCat=${dbStudentCat?.categoryId}`,
+    );
+
     // 11. Advance tA sequentially through Stage 2..5, then test correction cascade on Stage 2
     for (let ord = 2; ord <= 5; ord += 1) {
       const r = await request(
@@ -578,6 +600,74 @@ async function main() {
         JSON.stringify(deptList.map((d) => d.name)) === JSON.stringify(sortedNames) &&
         studentOnDepts.status === 401,
       `count=${deptList.length}, first="${deptList[0]?.name}"`,
+    );
+
+    // 18. Two-stage / two-staff revert & re-complete behaviour on tC
+    const cStage1Comp = await request(
+      baseUrl,
+      `/api/staff/journeys/${tC}/stages/${stage1.id}/complete`,
+      { method: "POST", token: staffTokens[1], body: {} },
+    );
+    const stage2IdC = stagesByOrder[2].id;
+    const cStage2WaitBefore = await request(
+      baseUrl,
+      `/api/staff/stages/${stage2IdC}/students?tab=waiting&search=${tC}`,
+      { token: staffTokens[2] },
+    );
+    const cStage2Comp = await request(
+      baseUrl,
+      `/api/staff/journeys/${tC}/stages/${stage2IdC}/complete`,
+      { method: "POST", token: staffTokens[2], body: {} },
+    );
+    const cRevert1 = await request(
+      baseUrl,
+      `/api/staff/journeys/${tC}/stages/${stage1.id}/correct`,
+      {
+        method: "POST",
+        token: staffTokens[1],
+        body: { reason: "Reproduce two-staff revert consistency check" },
+      },
+    );
+    const [s1WaitAfterRev, s1CompAfterRev, s2WaitAfterRev, s2CompAfterRev, s2DetailAfterRev, s2CompBlocked] =
+      await Promise.all([
+        request(baseUrl, `/api/staff/stages/${stage1.id}/students?tab=waiting&search=${tC}`, { token: staffTokens[1] }),
+        request(baseUrl, `/api/staff/stages/${stage1.id}/students?tab=completed&search=${tC}`, { token: staffTokens[1] }),
+        request(baseUrl, `/api/staff/stages/${stage2IdC}/students?tab=waiting&search=${tC}`, { token: staffTokens[2] }),
+        request(baseUrl, `/api/staff/stages/${stage2IdC}/students?tab=completed&search=${tC}`, { token: staffTokens[2] }),
+        request(baseUrl, `/api/staff/journeys/${tC}`, { token: staffTokens[2] }),
+        request(baseUrl, `/api/staff/journeys/${tC}/stages/${stage2IdC}/complete`, {
+          method: "POST",
+          token: staffTokens[2],
+          body: {},
+        }),
+      ]);
+    const cRecomplete1 = await request(
+      baseUrl,
+      `/api/staff/journeys/${tC}/stages/${stage1.id}/complete`,
+      { method: "POST", token: staffTokens[1], body: {} },
+    );
+    const [s2WaitAfterRecomp, s2DetailAfterRecomp] = await Promise.all([
+      request(baseUrl, `/api/staff/stages/${stage2IdC}/students?tab=waiting&search=${tC}`, { token: staffTokens[2] }),
+      request(baseUrl, `/api/staff/journeys/${tC}`, { token: staffTokens[2] }),
+    ]);
+    record(
+      "Two-staff revert returns Stage 1 to waiting, locks Stage 2 across queues/actions, and allows re-completing Stage 1",
+      cStage1Comp.status === 200 &&
+        cStage2WaitBefore.data?.rows?.some((r) => r.trackingId === tC) &&
+        cStage2Comp.status === 200 &&
+        cRevert1.status === 200 &&
+        s1WaitAfterRev.data?.rows?.some((r) => r.trackingId === tC) &&
+        !s1CompAfterRev.data?.rows?.some((r) => r.trackingId === tC) &&
+        !s2WaitAfterRev.data?.rows?.some((r) => r.trackingId === tC) &&
+        !s2CompAfterRev.data?.rows?.some((r) => r.trackingId === tC) &&
+        s2DetailAfterRev.status === 403 &&
+        s2DetailAfterRev.data?.error?.code === "NOT_ASSIGNED" &&
+        s2CompBlocked.status === 409 &&
+        s2CompBlocked.data?.error?.code === "PREVIOUS_STAGE_INCOMPLETE" &&
+        cRecomplete1.status === 200 &&
+        s2WaitAfterRecomp.data?.rows?.some((r) => r.trackingId === tC) &&
+        s2DetailAfterRecomp.status === 200,
+      `revS2Detail=${s2DetailAfterRev.status}, revS2Complete=${s2CompBlocked.data?.error?.code}, reUnlock=${s2DetailAfterRecomp.status}`,
     );
   } finally {
     // Delete ActivityLog rows first (ActivityLog.journey has onDelete: Restrict),

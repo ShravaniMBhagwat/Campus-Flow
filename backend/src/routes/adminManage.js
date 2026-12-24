@@ -2,6 +2,7 @@ import bcrypt from "bcrypt";
 import { Router } from "express";
 import { z } from "zod";
 import { prisma } from "../lib/prisma.js";
+import { sortStaffEntries } from "../lib/sortStaff.js";
 import { authenticate } from "../middleware/authenticate.js";
 import { adminRateLimiter } from "../middleware/rateLimiters.js";
 import { requireRole } from "../middleware/requireRole.js";
@@ -251,7 +252,14 @@ router.get("/staff", async (req, res, next) => {
       orderBy: [{ role: "asc" }, { name: "asc" }, { id: "asc" }],
       select: staffSelect,
     });
-    return res.json({ users: users.map(formatUser) });
+    const formatted = users.map(formatUser);
+    return res.json({
+      users: sortStaffEntries(
+        formatted,
+        (entry) => entry.stages.map((stage) => stage.order),
+        (entry) => entry.id,
+      ),
+    });
   } catch (err) {
     return next(err);
   }
