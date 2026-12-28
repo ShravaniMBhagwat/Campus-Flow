@@ -23,18 +23,29 @@ function ModalDialogShell({
 }) {
   const dialogRef = useRef(null);
   const previousActiveRef = useRef(null);
+  const onCloseRef = useRef(onClose);
+  const initialFocusRefRef = useRef(initialFocusRef);
+
+  onCloseRef.current = onClose;
+  initialFocusRefRef.current = initialFocusRef;
 
   useEffect(() => {
     if (!open) return undefined;
     previousActiveRef.current = document.activeElement;
 
     const raf = requestAnimationFrame(() => {
-      if (initialFocusRef?.current) {
-        initialFocusRef.current.focus();
+      const explicitTarget = initialFocusRefRef.current?.current;
+      if (explicitTarget) {
+        explicitTarget.focus();
       } else {
-        const first = dialogRef.current?.querySelector(
-          'button:not([disabled]), textarea:not([disabled]), input:not([disabled]), [tabindex]:not([tabindex="-1"])',
+        const firstField = dialogRef.current?.querySelector(
+          'input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled])',
         );
+        const first =
+          firstField ||
+          dialogRef.current?.querySelector(
+            'button:not([disabled]), [tabindex]:not([tabindex="-1"])',
+          );
         first?.focus();
       }
     });
@@ -42,7 +53,7 @@ function ModalDialogShell({
     function handleKeyDown(event) {
       if (event.key === "Escape") {
         event.preventDefault();
-        onClose();
+        onCloseRef.current?.();
         return;
       }
 
@@ -70,12 +81,13 @@ function ModalDialogShell({
       document.removeEventListener("keydown", handleKeyDown);
       if (
         previousActiveRef.current &&
+        previousActiveRef.current.isConnected !== false &&
         typeof previousActiveRef.current.focus === "function"
       ) {
         previousActiveRef.current.focus();
       }
     };
-  }, [open, onClose, initialFocusRef]);
+  }, [open]);
 
   if (!open) return null;
 
