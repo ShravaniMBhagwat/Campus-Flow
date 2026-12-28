@@ -13,27 +13,46 @@ export function ModalDialog({
   children,
 }) {
   const dialogRef = useRef(null);
+  const bodyRef = useRef(null);
   const previousActiveRef = useRef(null);
+  const onCloseRef = useRef(onClose);
+  const disableCloseRef = useRef(disableClose);
+  const initialFocusRefRef = useRef(initialFocusRef);
+
+  onCloseRef.current = onClose;
+  disableCloseRef.current = disableClose;
+  initialFocusRefRef.current = initialFocusRef;
 
   useEffect(() => {
     if (!open) return undefined;
     previousActiveRef.current = document.activeElement;
 
     const raf = requestAnimationFrame(() => {
-      if (initialFocusRef?.current) {
-        initialFocusRef.current.focus();
+      const explicitTarget = initialFocusRefRef.current?.current;
+      if (explicitTarget) {
+        explicitTarget.focus();
       } else {
-        const first = dialogRef.current?.querySelector(
-          'input:not([disabled]), select:not([disabled]), textarea:not([disabled]), button:not([disabled]), [tabindex]:not([tabindex="-1"])',
+        // Focus the first form control in the modal body before falling back to buttons
+        // so the header Close (X) button is never focused ahead of form inputs.
+        const firstField = bodyRef.current?.querySelector(
+          'input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled])',
         );
-        first?.focus();
+        const firstBodyAction =
+          firstField ||
+          bodyRef.current?.querySelector(
+            'button:not([disabled]), a[href], [tabindex]:not([tabindex="-1"])',
+          ) ||
+          dialogRef.current?.querySelector(
+            'button:not([disabled]), [tabindex]:not([tabindex="-1"])',
+          );
+        firstBodyAction?.focus();
       }
     });
 
     function handleKeyDown(event) {
-      if (event.key === "Escape" && !disableClose) {
+      if (event.key === "Escape" && !disableCloseRef.current) {
         event.preventDefault();
-        onClose();
+        onCloseRef.current?.();
         return;
       }
 
@@ -61,12 +80,13 @@ export function ModalDialog({
       document.removeEventListener("keydown", handleKeyDown);
       if (
         previousActiveRef.current &&
+        previousActiveRef.current.isConnected !== false &&
         typeof previousActiveRef.current.focus === "function"
       ) {
         previousActiveRef.current.focus();
       }
     };
-  }, [open, disableClose, onClose, initialFocusRef]);
+  }, [open]);
 
   if (!open) return null;
 
@@ -106,7 +126,9 @@ export function ModalDialog({
           </button>
         </div>
 
-        <div className="flex-1 overflow-y-auto p-4 sm:p-6">{children}</div>
+        <div ref={bodyRef} className="flex-1 overflow-y-auto p-4 sm:p-6">
+          {children}
+        </div>
       </div>
     </div>
   );
