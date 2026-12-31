@@ -49,17 +49,30 @@ export function getStageFloorMeta(order) {
 }
 
 const DEPARTMENT_SHORT_LABELS = new Map([
-  ["Computer Engineering", "COMP"],
-  ["Information Technology", "IT"],
-  ["Artificial Intelligence and Data Science", "AIDS"],
+  ["Electrical Department", "EE"],
+  ["Chemical Department", "CH"],
+  ["Computer Technology", "CM"],
+  ["Civil Department", "CE"],
+  ["Information Technology", "IF"],
+  ["Artificial Intelligence and Machine Learning", "AN"],
+  ["Computer Engineering", "CM"],
+  ["Artificial Intelligence and Data Science", "AN"],
   ["Computer Science and Design", "CSD"],
   ["Electronics and Telecommunication Engineering", "EXTC"],
-  ["Electrical Engineering", "ELEC"],
+  ["Electrical Engineering", "EE"],
   ["Mechanical Engineering", "MECH"],
-  ["Civil Engineering", "CIVIL"],
-  ["Chemical Engineering", "CHEM"],
+  ["Civil Engineering", "CE"],
+  ["Chemical Engineering", "CH"],
   ["Robotics and Automation", "ROBO"],
 ]);
+
+export function formatDepartmentLabel(name, code) {
+  if (!name) return "—";
+  const trimmed = String(name).trim();
+  const resolvedCode = code || DEPARTMENT_SHORT_LABELS.get(trimmed);
+  if (!resolvedCode || trimmed.endsWith(`(${resolvedCode})`)) return trimmed;
+  return `${trimmed} (${resolvedCode})`;
+}
 
 export function getDepartmentShortLabel(name) {
   if (!name) return "—";

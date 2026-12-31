@@ -145,6 +145,7 @@ router.get("/overview", async (req, res, next) => {
         FROM "Department" d
         LEFT JOIN "AdmittedStudent" s ON s."departmentId" = d."id"
         LEFT JOIN "Journey" j ON j."admittedStudentId" = s."id"
+        WHERE d."isActive" = true
         GROUP BY d."id", d."name"
         ORDER BY d."name" ASC, d."id" ASC
       `,
@@ -797,6 +798,7 @@ router.get("/categories", async (req, res, next) => {
 router.get("/departments", async (req, res, next) => {
   try {
     const departments = await prisma.department.findMany({
+      where: { isActive: true },
       orderBy: [{ name: "asc" }, { id: "asc" }],
       select: { id: true, name: true },
     });

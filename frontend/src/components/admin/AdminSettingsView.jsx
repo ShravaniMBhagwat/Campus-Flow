@@ -25,6 +25,7 @@ import { Select } from "../ui/Select.jsx";
 import { Skeleton } from "../ui/Skeleton.jsx";
 import { StatusBadge } from "../ui/StatusBadge.jsx";
 import { TextField } from "../ui/TextField.jsx";
+import { formatDepartmentLabel } from "../../lib/staffFormatters.js";
 
 const SETTINGS_TABS = [
   { value: "stages", label: "Stages" },
@@ -510,10 +511,9 @@ export function AdminSettingsView({
       key: "name",
       label: "Department",
       render: (row) => (
-        <div>
-          <p className="font-medium text-ink">{row.name}</p>
-          <p className="font-mono text-[11px] text-muted">{row.code}</p>
-        </div>
+        <p className="font-medium text-ink">
+          {formatDepartmentLabel(row.name, row.code)}
+        </p>
       ),
     },
     {

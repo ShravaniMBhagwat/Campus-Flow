@@ -17,7 +17,7 @@ export default function NotFoundPage() {
           This page doesn&apos;t exist
         </h1>
         <p className="mx-auto mt-2 max-w-md text-sm text-muted">
-          Check the web address or return to the main Campus Flow entry screen.
+          Check the web address or return to the main KKW Admission Portal entry screen.
         </p>
         <div className="mt-6 flex flex-wrap justify-center gap-3">
           <Button as={Link} to="/" variant="primary">

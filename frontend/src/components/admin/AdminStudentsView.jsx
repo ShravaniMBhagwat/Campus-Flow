@@ -24,7 +24,7 @@ import { RouteLine } from "../ui/RouteLine.jsx";
 import { Skeleton } from "../ui/Skeleton.jsx";
 import { StatusBadge } from "../ui/StatusBadge.jsx";
 import { TrackingId } from "../ui/TrackingId.jsx";
-import { formatGenderLabel } from "../../lib/staffFormatters.js";
+import { formatDepartmentLabel, formatGenderLabel } from "../../lib/staffFormatters.js";
 
 function studentStatusBadge(status) {
   if (status === "completed") {
@@ -157,7 +157,7 @@ function ReadOnlyJourneyPanel({
                 />
               </div>
               <p className="text-sm text-muted">
-                {detail.course}, {detail.departmentName}
+                {detail.course}, {formatDepartmentLabel(detail.departmentName)}
               </p>
             </>
           ) : (
@@ -597,8 +597,11 @@ export function AdminStudentsView({
       key: "departmentName",
       label: "Department",
       render: (row) => (
-        <span title={row.departmentName} className="whitespace-nowrap text-sm text-ink">
-          {panelOpen ? row.departmentCode : row.departmentName}
+        <span
+          title={formatDepartmentLabel(row.departmentName, row.departmentCode)}
+          className="whitespace-nowrap text-sm text-ink"
+        >
+          {formatDepartmentLabel(row.departmentName, row.departmentCode)}
         </span>
       ),
     },
@@ -763,7 +766,10 @@ export function AdminStudentsView({
             onChange: onDepartmentChange,
             options: [
               { value: "", label: "All departments" },
-              ...departments.map((d) => ({ value: String(d.id), label: d.name })),
+              ...departments.map((d) => ({
+                value: String(d.id),
+                label: formatDepartmentLabel(d.name, d.code),
+              })),
             ],
           },
           {

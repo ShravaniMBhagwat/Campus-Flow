@@ -9,9 +9,12 @@ export const CAP_ROUNDS = [
 // Departments absent from that file fall back to their own Department.code.
 const MERIT_LIST_DEPT_CODES = {
   "Information Technology": "522624610",
+  "Electrical Department": "522629310",
   "Electrical Engineering": "522629310",
   "Mechanical Engineering": "522661210",
+  "Civil Department": "522619110",
   "Civil Engineering": "522619110",
+  "Chemical Department": "522650710",
   "Chemical Engineering": "522650710",
 };
 

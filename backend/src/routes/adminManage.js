@@ -637,6 +637,7 @@ router.get("/locations", async (req, res, next) => {
   try {
     const [departments, stages, stageLocations, globalSetting] = await Promise.all([
       prisma.department.findMany({
+        where: { isActive: true },
         orderBy: [{ name: "asc" }, { id: "asc" }],
         select: { id: true, name: true, code: true, coordinatorPhone: true },
       }),

@@ -287,6 +287,23 @@ export function updateJourneyFeeCategoryRequest({ trackingId, feeCategoryId }) {
   );
 }
 
+export function submitStage3DocumentsRequest({ trackingId, categoryId, items }) {
+  return apiFetch(
+    `/api/staff/journeys/${encodeURIComponent(String(trackingId || "").trim().toUpperCase())}/document-submission`,
+    {
+      method: "POST",
+      body: JSON.stringify({
+        categoryId: Number(categoryId),
+        items: (items || []).map((item) => ({
+          documentId: Number(item.documentId),
+          submitted: Boolean(item.submitted),
+          copyType: item.submitted ? item.copyType : null,
+        })),
+      }),
+    },
+  );
+}
+
 export function fetchAdminOverviewRequest({ signal } = {}) {
   return apiFetch("/api/admin/overview", { signal });
 }

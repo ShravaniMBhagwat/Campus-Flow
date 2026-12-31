@@ -229,6 +229,34 @@ export default function StaffQueuePage() {
     });
   }
 
+  async function handleFinalDocumentSubmission({ trackingId, categoryId, items }) {
+    const studentName = journeyHook.selectedStudent?.name || trackingId;
+    const res = await journeyHook.submitDocumentSubmission({
+      trackingId,
+      categoryId,
+      items,
+    });
+
+    if (res.unauthorized) return { ok: false };
+    if (res.ok) {
+      showToast({
+        variant: "success",
+        title: "Documents finalized & locked",
+        message: `${studentName}: ${res.documentSubmission?.submittedCount ?? 0} of ${res.documentSubmission?.totalCount ?? 0} submitted. Receipt ready to print.`,
+      });
+      return { ok: true };
+    }
+    if (res.alreadySubmitted || res.uncertain) {
+      showToast({
+        variant: "info",
+        title: "Student record refreshed",
+        message: res.message,
+      });
+      return { ok: false, message: res.message };
+    }
+    return { ok: false, message: res.message };
+  }
+
   if (stagesHook.loading) {
     return (
       <div className="space-y-5">
@@ -347,6 +375,7 @@ export default function StaffQueuePage() {
       }}
       onCategorySave={handleCategorySave}
       onFeeCategorySave={handleFeeCategorySave}
+      onFinalDocumentSubmit={handleFinalDocumentSubmission}
       onConfirmComplete={handleConfirmComplete}
       onConfirmCorrect={handleConfirmCorrect}
     />

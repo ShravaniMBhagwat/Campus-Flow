@@ -118,14 +118,37 @@ function normalizeDepartmentKey(value) {
     .replace(/\s*&\s*/g, " and ");
 }
 
+const LEGACY_DEPARTMENT_CODES = new Map([
+  ["electrical engineering", "ee"],
+  ["electrical", "ee"],
+  ["elec", "ee"],
+  ["chemical engineering", "ch"],
+  ["chemical", "ch"],
+  ["chem", "ch"],
+  ["computer engineering", "cm"],
+  ["computer", "cm"],
+  ["comp", "cm"],
+  ["civil engineering", "ce"],
+  ["civil", "ce"],
+  ["information technology", "if"],
+  ["it", "if"],
+  ["artificial intelligence and data science", "an"],
+  ["ai and data science", "an"],
+  ["aids", "an"],
+]);
+
 function resolveDepartmentId(deptMap, rawDepartment) {
   const norm = normalizeDepartmentKey(rawDepartment);
   if (!norm) return undefined;
   const direct = deptMap.get(norm);
   if (direct) return direct;
+  const legacyCode = LEGACY_DEPARTMENT_CODES.get(norm);
+  if (legacyCode && deptMap.has(legacyCode)) {
+    return deptMap.get(legacyCode);
+  }
   if (norm.endsWith(" engineering")) {
     const withoutEng = norm.slice(0, -" engineering".length).trim();
-    return deptMap.get(withoutEng);
+    return deptMap.get(withoutEng) ?? deptMap.get(`${withoutEng} department`);
   }
   return undefined;
 }

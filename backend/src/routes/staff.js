@@ -64,6 +64,44 @@ const feeCategoryPatchSchema = z.object({
   feeCategoryId: z.coerce.number().int().positive(),
 });
 
+const documentSubmissionSchema = z.object({
+  categoryId: z.coerce.number().int().positive(),
+  items: z
+    .array(
+      z.object({
+        documentId: z.coerce.number().int().positive(),
+        submitted: z.boolean(),
+        copyType: z.enum(["ORIGINAL", "XEROX"]).nullable().optional(),
+      }),
+    )
+    .min(1),
+});
+
+function formatDocumentSubmission(submission, student) {
+  if (!submission) return null;
+  const items = (submission.items || []).map((item) => ({
+    documentId: item.documentItemId,
+    documentName: item.documentName,
+    sortOrder: item.sortOrder,
+    submitted: Boolean(item.submitted),
+    copyType: item.submitted ? item.copyType : null,
+  }));
+  return {
+    id: submission.id,
+    candidateName: student?.name ?? null,
+    applicationId: student?.capNumber ?? null,
+    departmentName: student?.department?.name ?? null,
+    categoryId: submission.categoryId ?? null,
+    categoryName: submission.categoryName ?? null,
+    submittedAt: submission.submittedAt,
+    submittedByName: submission.submittedBy?.name ?? null,
+    submittedCount: items.filter((it) => it.submitted).length,
+    totalCount: items.length,
+    locked: true,
+    items,
+  };
+}
+
 // 1. Assigned stages for the authenticated staff member
 router.get("/stages", requireRole("STAFF"), async (req, res, next) => {
   try {
@@ -98,6 +136,7 @@ router.get(
   async (req, res, next) => {
     try {
       const departments = await prisma.department.findMany({
+        where: { isActive: true },
         orderBy: { name: "asc" },
         select: { id: true, name: true },
       });
@@ -279,6 +318,25 @@ router.get(
               performedBy: { select: { name: true } },
             },
           },
+          documentSubmission: {
+            select: {
+              id: true,
+              categoryId: true,
+              categoryName: true,
+              submittedAt: true,
+              submittedBy: { select: { name: true } },
+              items: {
+                orderBy: [{ sortOrder: "asc" }, { id: "asc" }],
+                select: {
+                  documentItemId: true,
+                  documentName: true,
+                  sortOrder: true,
+                  submitted: true,
+                  copyType: true,
+                },
+              },
+            },
+          },
         },
       });
 
@@ -308,7 +366,25 @@ router.get(
         categoryId,
         journey.journeyStages,
       );
-      const documents = await getChecklistsForCategory(categoryId);
+      const isStage3Staff = journey.journeyStages.some(
+        (js) => js.stage.order === 3 && assignedIds.includes(js.stageId),
+      );
+      const [documents, admissionDocuments] = await Promise.all([
+        getChecklistsForCategory(categoryId),
+        isStage3Staff
+          ? prisma.documentItem.findMany({
+              where: { kind: "ADMISSION", isActive: true },
+              orderBy: [{ sortOrder: "asc" }, { id: "asc" }],
+              select: {
+                id: true,
+                name: true,
+                sortOrder: true,
+                isConditional: true,
+                note: true,
+              },
+            })
+          : Promise.resolve(undefined),
+      ]);
 
       return res.json({
         trackingId: journey.trackingId,
@@ -332,6 +408,11 @@ router.get(
         feeCategoryName: journey.feeCategory?.name ?? null,
         feeSummary: buildFeeSummary(journey.feeCategory),
         documents,
+        ...(admissionDocuments !== undefined ? { admissionDocuments } : {}),
+        documentSubmission: formatDocumentSubmission(
+          journey.documentSubmission,
+          journey.admittedStudent,
+        ),
         capNumber: journey.admittedStudent.capNumber,
         admissionRound: journey.admittedStudent.admissionRound,
         mobile: journey.admittedStudent.mobile,
@@ -952,6 +1033,232 @@ router.patch(
     } catch (err) {
       if (err instanceof HttpError) {
         return sendError(res, err.statusCode, err.code, err.message);
+      }
+      return next(err);
+    }
+  },
+);
+
+// 8. Final document submission at Stage 3 (saves once, then locks)
+router.post(
+  "/journeys/:trackingId/document-submission",
+  requireRole("STAFF"),
+  async (req, res, next) => {
+    const trackingId = String(req.params.trackingId || "").trim().toUpperCase();
+
+    try {
+      const stage3Assignment = await prisma.staffStage.findFirst({
+        where: {
+          userId: req.user.id,
+          stage: { order: 3 },
+        },
+        select: { stageId: true },
+      });
+
+      if (!stage3Assignment) {
+        return sendError(
+          res,
+          403,
+          "NOT_ASSIGNED",
+          "Only staff assigned to Step 3 can record final document submission",
+        );
+      }
+
+      const parsed = documentSubmissionSchema.safeParse(req.body ?? {});
+      if (!parsed.success) {
+        return sendError(
+          res,
+          400,
+          "VALIDATION_ERROR",
+          "Category and document submission statuses are required",
+        );
+      }
+
+      const { categoryId, items } = parsed.data;
+
+      const outcome = await prisma.$transaction(async (tx) => {
+        const [journey, nextCategory, activeDocs] = await Promise.all([
+          tx.journey.findUnique({
+            where: { trackingId },
+            select: {
+              id: true,
+              trackingId: true,
+              categoryId: true,
+              category: { select: { name: true } },
+              admittedStudent: {
+                select: {
+                  name: true,
+                  capNumber: true,
+                  department: { select: { name: true } },
+                },
+              },
+              journeyStages: {
+                where: { stageId: stage3Assignment.stageId },
+                select: { status: true },
+              },
+              documentSubmission: {
+                select: { id: true },
+              },
+            },
+          }),
+          tx.admissionCategory.findUnique({
+            where: { id: categoryId },
+            select: { id: true, name: true, isActive: true },
+          }),
+          tx.documentItem.findMany({
+            where: { kind: "ADMISSION", isActive: true },
+            orderBy: [{ sortOrder: "asc" }, { id: "asc" }],
+            select: { id: true, name: true, sortOrder: true },
+          }),
+        ]);
+
+        if (!journey) {
+          throw new HttpError(404, "JOURNEY_NOT_FOUND", "Journey not found");
+        }
+        const stage3Status = journey.journeyStages[0]?.status;
+        if (stage3Status !== "PENDING" && stage3Status !== "COMPLETED") {
+          throw new HttpError(
+            403,
+            "NOT_ASSIGNED",
+            "Documents can only be submitted once the student has reached Step 3",
+          );
+        }
+        if (journey.documentSubmission) {
+          throw new HttpError(
+            409,
+            "ALREADY_SUBMITTED",
+            "Final document submission has already been saved and locked",
+          );
+        }
+        if (!nextCategory) {
+          throw new HttpError(404, "CATEGORY_NOT_FOUND", "Admission category not found");
+        }
+        if (!nextCategory.isActive && nextCategory.id !== journey.categoryId) {
+          throw new HttpError(
+            409,
+            "CATEGORY_INACTIVE",
+            "Inactive categories cannot be newly assigned",
+          );
+        }
+
+        const itemMap = new Map();
+        for (const item of items) {
+          if (itemMap.has(item.documentId)) {
+            throw new HttpError(
+              400,
+              "VALIDATION_ERROR",
+              "Duplicate document items in submission",
+            );
+          }
+          itemMap.set(item.documentId, item);
+        }
+
+        if (itemMap.size !== activeDocs.length) {
+          throw new HttpError(
+            400,
+            "VALIDATION_ERROR",
+            "All active admission documents must be marked Yes or No",
+          );
+        }
+
+        const rowsToCreate = [];
+        for (const doc of activeDocs) {
+          const entry = itemMap.get(doc.id);
+          if (!entry) {
+            throw new HttpError(
+              400,
+              "VALIDATION_ERROR",
+              "All active admission documents must be marked Yes or No",
+            );
+          }
+          if (
+            entry.submitted &&
+            entry.copyType !== "ORIGINAL" &&
+            entry.copyType !== "XEROX"
+          ) {
+            throw new HttpError(
+              400,
+              "VALIDATION_ERROR",
+              "Select Original or Xerox for every submitted document",
+            );
+          }
+          rowsToCreate.push({
+            documentItemId: doc.id,
+            documentName: doc.name,
+            sortOrder: doc.sortOrder,
+            submitted: entry.submitted,
+            copyType: entry.submitted ? entry.copyType : null,
+          });
+        }
+
+        if (journey.categoryId !== nextCategory.id) {
+          await tx.journey.update({
+            where: { id: journey.id },
+            data: { categoryId: nextCategory.id },
+          });
+          await tx.activityLog.create({
+            data: {
+              journeyId: journey.id,
+              stageId: stage3Assignment.stageId,
+              action: "CATEGORY_CHANGED",
+              previousValue: journey.category?.name ?? null,
+              newValue: nextCategory.name,
+              performedById: req.user.id,
+            },
+          });
+        }
+
+        const created = await tx.documentSubmission.create({
+          data: {
+            journeyId: journey.id,
+            categoryId: nextCategory.id,
+            categoryName: nextCategory.name,
+            submittedById: req.user.id,
+            items: {
+              create: rowsToCreate,
+            },
+          },
+          select: {
+            id: true,
+            categoryId: true,
+            categoryName: true,
+            submittedAt: true,
+            submittedBy: { select: { name: true } },
+            items: {
+              orderBy: [{ sortOrder: "asc" }, { id: "asc" }],
+              select: {
+                documentItemId: true,
+                documentName: true,
+                sortOrder: true,
+                submitted: true,
+                copyType: true,
+              },
+            },
+          },
+        });
+
+        return {
+          trackingId: journey.trackingId,
+          category: { id: nextCategory.id, name: nextCategory.name },
+          documentSubmission: formatDocumentSubmission(
+            created,
+            journey.admittedStudent,
+          ),
+        };
+      });
+
+      return res.status(201).json(outcome);
+    } catch (err) {
+      if (err instanceof HttpError) {
+        return sendError(res, err.statusCode, err.code, err.message);
+      }
+      if (err?.code === "P2002") {
+        return sendError(
+          res,
+          409,
+          "ALREADY_SUBMITTED",
+          "Final document submission has already been saved and locked",
+        );
       }
       return next(err);
     }

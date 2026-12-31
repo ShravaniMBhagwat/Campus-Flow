@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { Button } from "../ui/Button.jsx";
 import { IconTile } from "../ui/IconTile.jsx";
 import { TrackingId } from "../ui/TrackingId.jsx";
+import { formatDepartmentLabel } from "../../lib/staffFormatters.js";
 
 function formatLockedStageList(stageNumbers) {
   if (!stageNumbers || stageNumbers.length === 0) return "";
@@ -207,7 +208,7 @@ export function ConfirmCompleteDialog({
             )}
           </div>
           <p className="text-xs text-muted">
-            {student.course}, {student.departmentName}
+            {student.course}, {formatDepartmentLabel(student.departmentName)}
             {student.category ? ` · ${student.category}` : ""}
           </p>
           <div className="pt-1">

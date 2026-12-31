@@ -18,6 +18,7 @@ import {
   CorrectStatusDialog,
 } from "./StageActionDialogs.jsx";
 import { StudentDetailPanel } from "./StudentDetailPanel.jsx";
+import { formatDepartmentLabel } from "../../lib/staffFormatters.js";
 
 export function StaffQueueView({
   stages = [],
@@ -71,6 +72,7 @@ export function StaffQueueView({
   onRetryDetail,
   onCategorySave,
   onFeeCategorySave,
+  onFinalDocumentSubmit,
   onConfirmComplete,
   onConfirmCorrect,
   previewControls = null,
@@ -90,7 +92,7 @@ export function StaffQueueView({
     { value: "all", label: "All departments" },
     ...departments.map((dept) => ({
       value: String(dept.id),
-      label: dept.name,
+      label: formatDepartmentLabel(dept.name, dept.code),
     })),
   ];
 
@@ -159,10 +161,10 @@ export function StaffQueueView({
       sortable: !onControlledSortChange,
       render: (row) => (
         <span
-          title={row.departmentName}
+          title={formatDepartmentLabel(row.departmentName)}
           className="text-sm text-ink whitespace-nowrap"
         >
-          {panelOpen ? (row.departmentCode || row.departmentName) : row.departmentName}
+          {formatDepartmentLabel(row.departmentName)}
         </span>
       ),
     },
@@ -425,6 +427,7 @@ export function StaffQueueView({
             onClose={handleClosePanel}
             onCategorySave={onCategorySave}
             onFeeCategorySave={onFeeCategorySave}
+            onFinalDocumentSubmit={onFinalDocumentSubmit}
             onRequestComplete={() => {
               onClearDialogError?.();
               setConfirmOpen(true);
