@@ -1,12 +1,6 @@
 import { ClipboardCheck, GraduationCap } from "lucide-react";
 import { MonoTag } from "../ui/MonoTag.jsx";
 
-const CATEGORY_SPECIFIC_ADMISSION_NAMES = new Set([
-  "Caste certificate",
-  "Caste validity certificate",
-  "Non-creamy layer certificate",
-]);
-
 export function resolveChecklistItems({
   kind,
   documents,
@@ -21,12 +15,8 @@ export function resolveChecklistItems({
         : [];
   if (!Array.isArray(rawList) || rawList.length === 0) return [];
 
-  if (!categoryConfirmed) {
-    // Before Step 1 confirms the student's category, show only common admission items.
-    if (kind === "scholarship") return [];
-    return rawList.filter(
-      (item) => !CATEGORY_SPECIFIC_ADMISSION_NAMES.has(item?.name),
-    );
+  if (!categoryConfirmed && kind === "scholarship") {
+    return [];
   }
 
   return rawList;

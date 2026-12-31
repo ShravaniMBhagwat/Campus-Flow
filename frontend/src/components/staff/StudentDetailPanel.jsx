@@ -19,7 +19,8 @@ import { Select } from "../ui/Select.jsx";
 import { Skeleton } from "../ui/Skeleton.jsx";
 import { StatusBadge } from "../ui/StatusBadge.jsx";
 import { TrackingId } from "../ui/TrackingId.jsx";
-import { formatGenderLabel } from "../../lib/staffFormatters.js";
+import { Stage3DocumentSubmission } from "./Stage3DocumentSubmission.jsx";
+import { formatDepartmentLabel, formatGenderLabel } from "../../lib/staffFormatters.js";
 
 function formatHistoryAction(entry) {
   if (entry.action === "STAGE_COMPLETED") {
@@ -74,6 +75,7 @@ export function StudentDetailPanel({
   onClose,
   onCategorySave,
   onFeeCategorySave,
+  onFinalDocumentSubmit,
   onRequestComplete,
   onRequestCorrect,
 }) {
@@ -287,7 +289,7 @@ export function StudentDetailPanel({
                 />
               </div>
               <p className="text-sm text-muted">
-                {student.course}, {student.departmentName}
+                {student.course}, {formatDepartmentLabel(student.departmentName)}
               </p>
             </>
           ) : (
@@ -614,8 +616,17 @@ export function StudentDetailPanel({
               </section>
             )}
 
-            {/* Stage-specific document checklist (Step 3 admission, Step 4 scholarship only) */}
-            {checklistConfig && (
+            {/* Stage-specific documents: interactive form & locked receipt for Step 3; checklist for Step 4 */}
+            {stageOrder === 3 ? (
+              <Stage3DocumentSubmission
+                student={student}
+                items={student.admissionDocuments || []}
+                categories={categories}
+                submission={student.documentSubmission || null}
+                submitting={submitting}
+                onFinalSubmit={onFinalDocumentSubmit}
+              />
+            ) : checklistConfig ? (
               <section aria-label={checklistConfig.title} className="space-y-2.5">
                 <div className="flex items-center justify-between gap-2">
                   <h3 className="inline-flex items-center gap-1.5 font-mono text-[11px] font-medium uppercase tracking-wider text-muted">
@@ -651,7 +662,7 @@ export function StudentDetailPanel({
                   </ul>
                 )}
               </section>
-            )}
+            ) : null}
 
             {/* Mini 10-stage journey overview */}
             <section aria-label="Student route progress" className="space-y-3">

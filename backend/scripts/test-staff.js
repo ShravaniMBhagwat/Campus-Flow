@@ -667,7 +667,7 @@ async function main() {
       "GET /api/staff/departments returns [{ id, name }] sorted by name with no-store",
       deptsRes.status === 200 &&
         (deptsRes.headers.get("cache-control") || "").includes("no-store") &&
-        deptList.length === 10 &&
+        deptList.length === 6 &&
         exactShape &&
         JSON.stringify(deptList.map((d) => d.name)) === JSON.stringify(sortedNames) &&
         studentOnDepts.status === 401,
@@ -740,6 +740,107 @@ async function main() {
         s2WaitAfterRecomp.data?.rows?.some((r) => r.trackingId === tC) &&
         s2DetailAfterRecomp.status === 200,
       `revS2Detail=${s2DetailAfterRev.status}, revS2Complete=${s2CompBlocked.data?.error?.code}, reUnlock=${s2DetailAfterRecomp.status}`,
+    );
+
+    // 19. Stage 3 document submission form: saves once with staff & timestamp, then locks; Stage 3 completion unchanged
+    const cStage2Complete = await request(
+      baseUrl,
+      `/api/staff/journeys/${tC}/stages/${stage2IdC}/complete`,
+      { method: "POST", token: staffTokens[2], body: {} },
+    );
+    const s3DetailBefore = await request(baseUrl, `/api/staff/journeys/${tC}`, {
+      token: staffTokens[3],
+    });
+    const activeAdmDocs = s3DetailBefore.data?.admissionDocuments || [];
+    const docPayloadItems = activeAdmDocs.map((doc, idx) => ({
+      documentId: doc.id,
+      submitted: idx < 3,
+      copyType: idx === 0 ? "ORIGINAL" : idx < 3 ? "XEROX" : null,
+    }));
+    const docCatId = cats[0].id;
+
+    const docSubWrongRole = await request(
+      baseUrl,
+      `/api/staff/journeys/${tC}/document-submission`,
+      {
+        method: "POST",
+        token: staffTokens[2],
+        body: { categoryId: docCatId, items: docPayloadItems },
+      },
+    );
+    const docSubBadItems = await request(
+      baseUrl,
+      `/api/staff/journeys/${tC}/document-submission`,
+      {
+        method: "POST",
+        token: staffTokens[3],
+        body: {
+          categoryId: docCatId,
+          items: activeAdmDocs.map((doc, idx) => ({
+            documentId: doc.id,
+            submitted: idx === 0,
+            copyType: null,
+          })),
+        },
+      },
+    );
+    const docSubOk = await request(
+      baseUrl,
+      `/api/staff/journeys/${tC}/document-submission`,
+      {
+        method: "POST",
+        token: staffTokens[3],
+        body: { categoryId: docCatId, items: docPayloadItems },
+      },
+    );
+    const docSubDuplicate = await request(
+      baseUrl,
+      `/api/staff/journeys/${tC}/document-submission`,
+      {
+        method: "POST",
+        token: staffTokens[3],
+        body: { categoryId: docCatId, items: docPayloadItems },
+      },
+    );
+    const s3DetailAfter = await request(baseUrl, `/api/staff/journeys/${tC}`, {
+      token: staffTokens[3],
+    });
+    const cStage3Complete = await request(
+      baseUrl,
+      `/api/staff/journeys/${tC}/stages/${stagesByOrder[3].id}/complete`,
+      { method: "POST", token: staffTokens[3], body: {} },
+    );
+
+    const savedReceipt = s3DetailAfter.data?.documentSubmission;
+    const receiptHasNoContact =
+      savedReceipt &&
+      !("mobile" in savedReceipt) &&
+      !("email" in savedReceipt) &&
+      !JSON.stringify(savedReceipt).includes(stC.mobile) &&
+      !JSON.stringify(savedReceipt).includes(stC.email);
+
+    record(
+      "Stage 3 document submission saves once with staff & timestamp, locks, omits contact in receipt, and leaves Stage 3 completion unchanged",
+      cStage2Complete.status === 200 &&
+        s3DetailBefore.data?.documentSubmission === null &&
+        activeAdmDocs.length === 18 &&
+        docSubWrongRole.status === 403 &&
+        docSubBadItems.status === 400 &&
+        docSubOk.status === 201 &&
+        docSubDuplicate.status === 409 &&
+        docSubDuplicate.data?.error?.code === "ALREADY_SUBMITTED" &&
+        savedReceipt?.locked === true &&
+        savedReceipt?.submittedCount === 3 &&
+        savedReceipt?.totalCount === 18 &&
+        savedReceipt?.candidateName === stC.name &&
+        savedReceipt?.applicationId === stC.capNumber &&
+        savedReceipt?.departmentName === s3DetailAfter.data?.department &&
+        savedReceipt?.categoryName === cats[0].name &&
+        Boolean(savedReceipt?.submittedByName) &&
+        Boolean(savedReceipt?.submittedAt) &&
+        receiptHasNoContact &&
+        cStage3Complete.status === 200,
+      `docs=${activeAdmDocs.length}, wrongRole=${docSubWrongRole.status}, bad=${docSubBadItems.status}, save=${docSubOk.status}, dup=${docSubDuplicate.status}, s3Complete=${cStage3Complete.status}`,
     );
   } finally {
     // Delete ActivityLog rows first (ActivityLog.journey has onDelete: Restrict),

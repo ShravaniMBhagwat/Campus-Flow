@@ -50,19 +50,27 @@ const EXPECTED_BLOCK_200 = {
 };
 
 const EXPECTED_COMMON_ADMISSION = [
-  "MHT-CET / JEE Main scorecard",
-  "Allotment letter",
-  "SSC (Std X) marks statement",
-  "HSC (Std XII) marks statement",
-  "School/College leaving certificate after HSC",
-  "Certificate of Indian nationality",
-  "Domicile certificate",
-  "Aadhaar card",
-  "Passport-size photographs (3)",
-  "Migration certificate",
-  "Transference certificate",
-  "Education gap affidavit on Rs. 100 stamp paper",
+  "DTE Admission Confirmation Receipt (Green Print)",
+  "FC Confirmation Receipt cum Acknowledgment",
+  "DTE Allotment Letter",
+  "Self-Verification & Seat Acceptance Letter",
+  "SSC Marksheet",
+  "HSC / ITI / MCVC Marksheet",
+  "Caste Certificate",
+  "Non-Creamy Layer Certificate",
+  "EWS Eligibility Certificate",
+  "Nationality & Domicile / Birth Certificate",
+  "Domicile Certificate (Maharashtra)",
+  "Gap Certificate (If Applicable)",
+  "Income Certificate",
+  "Defence Certificate",
+  "Intermediate Drawing Certificate",
+  "Disability Certificate (40% & Above)",
+  "School Leaving Certificate",
+  "Other",
 ];
+
+const CONDITIONAL_ADMISSION_INDICES = new Set([6, 7, 8, 10, 11, 12, 13, 14, 15, 17]);
 
 const BANNED_TEXT_PATTERNS = [
   "income limit",
@@ -279,8 +287,13 @@ try {
 
     const admNames = stuRes.data.documents.admission.map((d) => d.name);
     assert.deepEqual(admNames, EXPECTED_COMMON_ADMISSION);
-    assert.equal(stuRes.data.documents.admission[9].isConditional, true);
-    assert.equal(stuRes.data.documents.admission[11].isConditional, true);
+    stuRes.data.documents.admission.forEach((doc, idx) => {
+      assert.equal(
+        doc.isConditional,
+        CONDITIONAL_ADMISSION_INDICES.has(idx),
+        `Unexpected isConditional at admission index ${idx} (${doc.name})`,
+      );
+    });
 
     assert.deepEqual(
       stuRes.data.documents.scholarship.map((d) => ({
@@ -325,11 +338,10 @@ try {
     });
     assert.equal(res.status, 200);
     assert.equal(res.data.categoryName, "SC");
-    assert.deepEqual(res.data.documents.admission.map((d) => d.name), [
-      ...EXPECTED_COMMON_ADMISSION,
-      "Caste certificate",
-      "Caste validity certificate",
-    ]);
+    assert.deepEqual(
+      res.data.documents.admission.map((d) => d.name),
+      EXPECTED_COMMON_ADMISSION,
+    );
     assert.deepEqual(
       res.data.documents.scholarship.map((d) => ({
         name: d.name,
@@ -372,8 +384,10 @@ try {
     });
 
     const obcAdm = obcRes.data.documents.admission;
-    assert.equal(obcAdm.at(-1).name, "Non-creamy layer certificate");
-    assert.equal(obcAdm.at(-1).note, "valid up to 31 March 2027");
+    assert.deepEqual(
+      obcAdm.map((d) => d.name),
+      EXPECTED_COMMON_ADMISSION,
+    );
 
     assert.deepEqual(
       obcRes.data.documents.scholarship.map((d) => ({
@@ -406,45 +420,51 @@ try {
     const obcCat = catList.data.categories.find((c) => c.name === "OBC");
     const openCat = catList.data.categories.find((c) => c.name === "Open");
 
-    const patchRes = await apiJson(
-      baseUrl,
-      `/api/staff/journeys/${openSession.trackingId}/category`,
-      {
-        method: "PATCH",
-        token: staffToken,
-        body: { categoryId: obcCat.id },
-      },
-    );
-    assert.equal(patchRes.status, 200);
+    try {
+      const patchRes = await apiJson(
+        baseUrl,
+        `/api/staff/journeys/${openSession.trackingId}/category`,
+        {
+          method: "PATCH",
+          token: staffToken,
+          body: { categoryId: obcCat.id },
+        },
+      );
+      assert.equal(patchRes.status, 200);
 
-    const afterStudent = await apiJson(baseUrl, "/api/student/journey", {
-      token: openSession.token,
-    });
-    assert.equal(afterStudent.data.categoryName, "OBC");
-    assert.ok(
-      afterStudent.data.documents.admission.some(
-        (d) => d.name === "Non-creamy layer certificate",
-      ),
-    );
+      const afterStudent = await apiJson(baseUrl, "/api/student/journey", {
+        token: openSession.token,
+      });
+      assert.equal(afterStudent.data.categoryName, "OBC");
+      assert.deepEqual(
+        afterStudent.data.documents.admission.map((d) => d.name),
+        EXPECTED_COMMON_ADMISSION,
+      );
+      assert.ok(
+        afterStudent.data.documents.scholarship.some(
+          (d) => d.name === "Non-creamy layer certificate",
+        ),
+      );
 
-    const afterStaff = await apiJson(
-      baseUrl,
-      `/api/staff/journeys/${openSession.trackingId}`,
-      { token: staffToken },
-    );
-    assert.equal(afterStaff.data.categoryName, "OBC");
-    assert.deepEqual(afterStaff.data.documents, afterStudent.data.documents);
-
-    const restoreRes = await apiJson(
-      baseUrl,
-      `/api/staff/journeys/${openSession.trackingId}/category`,
-      {
-        method: "PATCH",
-        token: staffToken,
-        body: { categoryId: openCat.id },
-      },
-    );
-    assert.equal(restoreRes.status, 200);
+      const afterStaff = await apiJson(
+        baseUrl,
+        `/api/staff/journeys/${openSession.trackingId}`,
+        { token: staffToken },
+      );
+      assert.equal(afterStaff.data.categoryName, "OBC");
+      assert.deepEqual(afterStaff.data.documents, afterStudent.data.documents);
+    } finally {
+      const restoreRes = await apiJson(
+        baseUrl,
+        `/api/staff/journeys/${openSession.trackingId}/category`,
+        {
+          method: "PATCH",
+          token: staffToken,
+          body: { categoryId: openCat.id },
+        },
+      );
+      assert.equal(restoreRes.status, 200);
+    }
   });
 
   await runTest("categoryConfirmed tracks Stage 1 (Reception): false -> true -> false on reset", async () => {

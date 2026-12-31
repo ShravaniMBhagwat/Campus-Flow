@@ -64,7 +64,7 @@ export function StudentLayout({
           {!hideBrand && (
             <Link
               to={brandTo}
-              aria-label="Campus Flow"
+              aria-label="KKW Admission Portal"
               className="inline-flex min-h-[44px] min-w-0 max-w-full items-center rounded-control"
             >
               <BrandMark compact={compactBrand} />

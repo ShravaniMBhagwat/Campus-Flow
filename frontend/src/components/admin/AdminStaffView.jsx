@@ -17,6 +17,7 @@ import { PageHeader } from "../ui/PageHeader.jsx";
 import { Select } from "../ui/Select.jsx";
 import { StatusBadge } from "../ui/StatusBadge.jsx";
 import { TextField } from "../ui/TextField.jsx";
+import { formatDepartmentLabel } from "../../lib/staffFormatters.js";
 
 function validatePasswordClient(password) {
   if (!password || password.length < 10) {
@@ -240,7 +241,7 @@ export function AdminStaffView({
       label: "Default department",
       render: (row) => (
         <span className="text-xs text-ink whitespace-nowrap">
-          {row.role === "ADMIN" ? "—" : row.departmentName}
+          {row.role === "ADMIN" ? "—" : formatDepartmentLabel(row.departmentName)}
         </span>
       ),
     },
@@ -422,7 +423,10 @@ export function AdminStaffView({
             onChange={(e) => setDepartmentId(e.target.value)}
             options={[
               { value: "", label: "All / no default department" },
-              ...departments.map((d) => ({ value: String(d.id), label: d.name })),
+              ...departments.map((d) => ({
+                value: String(d.id),
+                label: formatDepartmentLabel(d.name, d.code),
+              })),
             ]}
           />
 

@@ -6,6 +6,7 @@ import {
   fetchStaffCategoriesRequest,
   fetchStaffFeeCategoriesRequest,
   fetchStaffJourneyRequest,
+  submitStage3DocumentsRequest,
   updateJourneyCategoryRequest,
   updateJourneyFeeCategoryRequest,
 } from "../lib/api.js";
@@ -432,6 +433,63 @@ export function useStaffJourney({
     [loadJourney],
   );
 
+  const submitDocumentSubmission = useCallback(
+    async ({ trackingId, categoryId, items }) => {
+      setSubmitting(true);
+      try {
+        const res = await submitStage3DocumentsRequest({
+          trackingId,
+          categoryId,
+          items,
+        });
+        await loadJourney(trackingId, { silent: true });
+        return {
+          ok: true,
+          documentSubmission: res?.documentSubmission || null,
+        };
+      } catch (err) {
+        if (err?.status === 401) {
+          return { ok: false, unauthorized: true };
+        }
+        if (err?.status === 409) {
+          await loadJourney(trackingId, { silent: true });
+          return {
+            ok: false,
+            alreadySubmitted: true,
+            message:
+              err?.message ||
+              "Final document submission has already been saved and locked.",
+          };
+        }
+        if (isNetworkOrTimeoutError(err)) {
+          const [refetched] = await Promise.all([
+            loadJourney(trackingId, { silent: true }),
+            onRefreshQueueRef.current?.(),
+          ]);
+          if (refetched?.documentSubmission) {
+            return {
+              ok: true,
+              documentSubmission: refetched.documentSubmission,
+              resolvedViaRefetch: true,
+            };
+          }
+          return {
+            ok: false,
+            uncertain: true,
+            message: "We couldn't confirm that update. Showing the latest status.",
+          };
+        }
+        return {
+          ok: false,
+          message: err?.message || "Could not save final document submission.",
+        };
+      } finally {
+        setSubmitting(false);
+      }
+    },
+    [loadJourney],
+  );
+
   const viewModel = useMemo(() => {
     if (!rawJourney) {
       return {
@@ -496,6 +554,10 @@ export function useStaffJourney({
       feeCategoryId: rawJourney.feeCategoryId ?? null,
       feeCategoryName: rawJourney.feeCategoryName ?? null,
       feeSummary: rawJourney.feeSummary || null,
+      admissionDocuments: Array.isArray(rawJourney.admissionDocuments)
+        ? rawJourney.admissionDocuments
+        : [],
+      documentSubmission: rawJourney.documentSubmission || null,
       capNumber: rawJourney.capNumber,
       admissionRound: rawJourney.admissionRound,
       mobile: rawJourney.mobile,
@@ -547,5 +609,6 @@ export function useStaffJourney({
     correctStage,
     updateCategory,
     updateFeeCategory,
+    submitDocumentSubmission,
   };
 }

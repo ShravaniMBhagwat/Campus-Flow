@@ -39,6 +39,7 @@ model Department {
   name             String            @unique
   code             String            @unique
   coordinatorPhone String?
+  isActive         Boolean           @default(true)
   stageLocations   StageLocation[]
   users            User[]
   students         AdmittedStudent[]
@@ -84,8 +85,9 @@ model User {
   createdAt              DateTime        @default(now()) @db.Timestamptz
   staffStages            StaffStage[]
   completedJourneyStages JourneyStage[]  @relation("CompletedByStaff")
-  performedActivities    ActivityLog[]   @relation("PerformedByUser")
-  adminAuditLogs         AdminAuditLog[] @relation("AdminAuditPerformedBy")
+  performedActivities    ActivityLog[]        @relation("PerformedByUser")
+  documentSubmissions    DocumentSubmission[] @relation("DocumentSubmittedByStaff")
+  adminAuditLogs         AdminAuditLog[]      @relation("AdminAuditPerformedBy")
 
   @@index([departmentId])
   @@index([role])
@@ -105,21 +107,23 @@ model AdmissionCategory {
   id        Int                @id @default(autoincrement())
   name      String             @unique
   isActive  Boolean            @default(true)
-  students  AdmittedStudent[]
-  journeys  Journey[]
-  documents CategoryDocument[]
+  students            AdmittedStudent[]
+  journeys            Journey[]
+  documents           CategoryDocument[]
+  documentSubmissions DocumentSubmission[]
 }
 
 model DocumentItem {
-  id            Int                @id @default(autoincrement())
-  name          String
-  kind          DocumentKind
-  appliesToAll  Boolean            @default(false)
-  isConditional Boolean            @default(false)
-  note          String?
-  sortOrder     Int
-  isActive      Boolean            @default(true)
-  categories    CategoryDocument[]
+  id              Int                      @id @default(autoincrement())
+  name            String
+  kind            DocumentKind
+  appliesToAll    Boolean                  @default(false)
+  isConditional   Boolean                  @default(false)
+  note            String?
+  sortOrder       Int
+  isActive        Boolean                  @default(true)
+  categories      CategoryDocument[]
+  submissionItems DocumentSubmissionItem[]
 
   @@unique([name, kind])
   @@index([kind, isActive, sortOrder])
@@ -192,9 +196,10 @@ model Journey {
   feeCategory       FeeCategory?       @relation(fields: [feeCategoryId], references: [id], onDelete: Restrict)
   status            JourneyStatus      @default(IN_PROGRESS)
   createdAt         DateTime           @default(now()) @db.Timestamptz
-  completedAt       DateTime?          @db.Timestamptz
-  journeyStages     JourneyStage[]
-  activityLogs      ActivityLog[]
+  completedAt        DateTime?           @db.Timestamptz
+  journeyStages      JourneyStage[]
+  activityLogs       ActivityLog[]
+  documentSubmission DocumentSubmission?
 
   @@index([categoryId])
   @@index([feeCategoryId])
@@ -268,4 +273,35 @@ model AdminAuditLog {
   @@index([createdAt])
   @@index([targetType, targetId])
   @@index([performedById])
+}
+
+model DocumentSubmission {
+  id            Int                      @id @default(autoincrement())
+  journeyId     Int                      @unique
+  journey       Journey                  @relation(fields: [journeyId], references: [id], onDelete: Cascade)
+  categoryId    Int?
+  category      AdmissionCategory?       @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+  categoryName  String?
+  submittedById Int
+  submittedBy   User                     @relation("DocumentSubmittedByStaff", fields: [submittedById], references: [id], onDelete: Restrict)
+  submittedAt   DateTime                 @default(now()) @db.Timestamptz
+  items         DocumentSubmissionItem[]
+
+  @@index([submittedById])
+  @@index([categoryId])
+}
+
+model DocumentSubmissionItem {
+  id             Int                @id @default(autoincrement())
+  submissionId   Int
+  submission     DocumentSubmission @relation(fields: [submissionId], references: [id], onDelete: Cascade)
+  documentItemId Int
+  documentItem   DocumentItem       @relation(fields: [documentItemId], references: [id], onDelete: Restrict)
+  documentName   String
+  sortOrder      Int
+  submitted      Boolean
+  copyType       String?
+
+  @@unique([submissionId, documentItemId])
+  @@index([documentItemId])
 }

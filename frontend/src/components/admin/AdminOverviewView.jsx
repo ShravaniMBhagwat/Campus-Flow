@@ -16,6 +16,7 @@ import { ProgressBar } from "../ui/ProgressBar.jsx";
 import { RouteLine } from "../ui/RouteLine.jsx";
 import { SectionTitle } from "../ui/SectionTitle.jsx";
 import { Skeleton } from "../ui/Skeleton.jsx";
+import { formatDepartmentLabel } from "../../lib/staffFormatters.js";
 
 const STAGE_SHORT_LABELS = {
   1: "Reception",
@@ -150,10 +151,9 @@ export function AdminOverviewView({
       sortable: true,
       render: (row) => (
         <div className="min-w-0">
-          <p className="font-medium text-ink">{row.department}</p>
-          {row.code && (
-            <p className="font-mono text-[11px] text-muted">{row.code}</p>
-          )}
+          <p className="font-medium text-ink">
+            {formatDepartmentLabel(row.department, row.code)}
+          </p>
         </div>
       ),
     },

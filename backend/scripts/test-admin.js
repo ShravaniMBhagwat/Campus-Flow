@@ -268,6 +268,7 @@ async function main() {
           FROM "Department" d
           LEFT JOIN "AdmittedStudent" s ON s."departmentId" = d."id"
           LEFT JOIN "Journey" j ON j."admittedStudentId" = s."id"
+          WHERE d."isActive" = true
           GROUP BY d."id", d."name"
           ORDER BY d."name" ASC, d."id" ASC
         `,

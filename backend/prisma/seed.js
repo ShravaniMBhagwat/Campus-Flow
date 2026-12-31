@@ -99,16 +99,12 @@ const adapter = new PrismaPg({
 const prisma = new PrismaClient({ adapter });
 
 const DEPARTMENTS = [
-  { name: "Computer Engineering", code: "COMP" },
-  { name: "Information Technology", code: "IT" },
-  { name: "Artificial Intelligence and Data Science", code: "AIDS" },
-  { name: "Computer Science and Design", code: "CSD" },
-  { name: "Electronics and Telecommunication Engineering", code: "EXTC" },
-  { name: "Electrical Engineering", code: "ELEC" },
-  { name: "Mechanical Engineering", code: "MECH" },
-  { name: "Civil Engineering", code: "CIVIL" },
-  { name: "Chemical Engineering", code: "CHEM" },
-  { name: "Robotics and Automation", code: "ROBO" },
+  { name: "Electrical Department", code: "EE" },
+  { name: "Chemical Department", code: "CH" },
+  { name: "Computer Technology", code: "CM" },
+  { name: "Civil Department", code: "CE" },
+  { name: "Information Technology", code: "IF" },
+  { name: "Artificial Intelligence and Machine Learning", code: "AN" },
 ];
 
 const STAGES = [
@@ -284,40 +280,28 @@ function buildCategoryBlock200() {
   return block;
 }
 
-const RESERVED_CASTE_CATEGORIES = [
-  "SC",
-  "ST",
-  "VJ/DT",
-  "NT-A",
-  "NT-B",
-  "NT-C",
-  "NT-D",
-  "OBC",
-  "SBC",
-  "SEBC",
-];
-
 const NCL_CATEGORIES = ["VJ/DT", "NT-A", "NT-B", "NT-C", "NT-D", "OBC", "SBC", "SEBC"];
 
 const DOCUMENT_ITEMS = [
-  // Admission checklist - applies to all categories
-  { name: "MHT-CET / JEE Main scorecard", kind: "ADMISSION", appliesToAll: true, isConditional: false, note: null, sortOrder: 1 },
-  { name: "Allotment letter", kind: "ADMISSION", appliesToAll: true, isConditional: false, note: null, sortOrder: 2 },
-  { name: "SSC (Std X) marks statement", kind: "ADMISSION", appliesToAll: true, isConditional: false, note: null, sortOrder: 3 },
-  { name: "HSC (Std XII) marks statement", kind: "ADMISSION", appliesToAll: true, isConditional: false, note: null, sortOrder: 4 },
-  { name: "School/College leaving certificate after HSC", kind: "ADMISSION", appliesToAll: true, isConditional: false, note: null, sortOrder: 5 },
-  { name: "Certificate of Indian nationality", kind: "ADMISSION", appliesToAll: true, isConditional: false, note: null, sortOrder: 6 },
-  { name: "Domicile certificate", kind: "ADMISSION", appliesToAll: true, isConditional: false, note: null, sortOrder: 7 },
-  { name: "Aadhaar card", kind: "ADMISSION", appliesToAll: true, isConditional: false, note: null, sortOrder: 8 },
-  { name: "Passport-size photographs (3)", kind: "ADMISSION", appliesToAll: true, isConditional: false, note: null, sortOrder: 9 },
-  { name: "Migration certificate", kind: "ADMISSION", appliesToAll: true, isConditional: true, note: null, sortOrder: 10 },
-  { name: "Transference certificate", kind: "ADMISSION", appliesToAll: true, isConditional: true, note: null, sortOrder: 11 },
-  { name: "Education gap affidavit on Rs. 100 stamp paper", kind: "ADMISSION", appliesToAll: true, isConditional: true, note: null, sortOrder: 12 },
-
-  // Admission checklist - category-specific
-  { name: "Caste certificate", kind: "ADMISSION", appliesToAll: false, isConditional: false, note: null, sortOrder: 13 },
-  { name: "Caste validity certificate", kind: "ADMISSION", appliesToAll: false, isConditional: false, note: null, sortOrder: 14 },
-  { name: "Non-creamy layer certificate", kind: "ADMISSION", appliesToAll: false, isConditional: false, note: "valid up to 31 March 2027", sortOrder: 15 },
+  // Admission checklist - 18 official items, active for all categories
+  { name: "DTE Admission Confirmation Receipt (Green Print)", kind: "ADMISSION", appliesToAll: true, isConditional: false, note: null, sortOrder: 1 },
+  { name: "FC Confirmation Receipt cum Acknowledgment", kind: "ADMISSION", appliesToAll: true, isConditional: false, note: null, sortOrder: 2 },
+  { name: "DTE Allotment Letter", kind: "ADMISSION", appliesToAll: true, isConditional: false, note: null, sortOrder: 3 },
+  { name: "Self-Verification & Seat Acceptance Letter", kind: "ADMISSION", appliesToAll: true, isConditional: false, note: null, sortOrder: 4 },
+  { name: "SSC Marksheet", kind: "ADMISSION", appliesToAll: true, isConditional: false, note: null, sortOrder: 5 },
+  { name: "HSC / ITI / MCVC Marksheet", kind: "ADMISSION", appliesToAll: true, isConditional: false, note: null, sortOrder: 6 },
+  { name: "Caste Certificate", kind: "ADMISSION", appliesToAll: true, isConditional: true, note: null, sortOrder: 7 },
+  { name: "Non-Creamy Layer Certificate", kind: "ADMISSION", appliesToAll: true, isConditional: true, note: null, sortOrder: 8 },
+  { name: "EWS Eligibility Certificate", kind: "ADMISSION", appliesToAll: true, isConditional: true, note: null, sortOrder: 9 },
+  { name: "Nationality & Domicile / Birth Certificate", kind: "ADMISSION", appliesToAll: true, isConditional: false, note: null, sortOrder: 10 },
+  { name: "Domicile Certificate (Maharashtra)", kind: "ADMISSION", appliesToAll: true, isConditional: true, note: null, sortOrder: 11 },
+  { name: "Gap Certificate (If Applicable)", kind: "ADMISSION", appliesToAll: true, isConditional: true, note: null, sortOrder: 12 },
+  { name: "Income Certificate", kind: "ADMISSION", appliesToAll: true, isConditional: true, note: null, sortOrder: 13 },
+  { name: "Defence Certificate", kind: "ADMISSION", appliesToAll: true, isConditional: true, note: null, sortOrder: 14 },
+  { name: "Intermediate Drawing Certificate", kind: "ADMISSION", appliesToAll: true, isConditional: true, note: null, sortOrder: 15 },
+  { name: "Disability Certificate (40% & Above)", kind: "ADMISSION", appliesToAll: true, isConditional: true, note: null, sortOrder: 16 },
+  { name: "School Leaving Certificate", kind: "ADMISSION", appliesToAll: true, isConditional: false, note: null, sortOrder: 17 },
+  { name: "Other", kind: "ADMISSION", appliesToAll: true, isConditional: true, note: null, sortOrder: 18 },
 
   // Scholarship checklist (eligibility stage only)
   { name: "Income certificate (from Tahsildar)", kind: "SCHOLARSHIP", appliesToAll: false, isConditional: false, note: null, sortOrder: 1 },
@@ -352,23 +336,6 @@ const DOCUMENT_ITEMS = [
 ];
 
 const CATEGORY_DOCUMENT_LINKS = [
-  // Admission category-specific
-  ...RESERVED_CASTE_CATEGORIES.map((categoryName) => ({
-    categoryName,
-    kind: "ADMISSION",
-    documentName: "Caste certificate",
-  })),
-  ...RESERVED_CASTE_CATEGORIES.map((categoryName) => ({
-    categoryName,
-    kind: "ADMISSION",
-    documentName: "Caste validity certificate",
-  })),
-  ...NCL_CATEGORIES.map((categoryName) => ({
-    categoryName,
-    kind: "ADMISSION",
-    documentName: "Non-creamy layer certificate",
-  })),
-
   // Scholarship: SC, ST
   ...["SC", "ST"].flatMap((categoryName) => [
     { categoryName, kind: "SCHOLARSHIP", documentName: "Income certificate (from Tahsildar)" },
@@ -587,9 +554,10 @@ async function main() {
     });
     const usedMeritNos = new Set(existingMerits.map((row) => row.meritNo));
     const students = [];
+    const perDept = Math.floor(1200 / departments.length);
     let counter = 1;
     for (const dept of departments) {
-      for (let i = 0; i < 120; i++) {
+      for (let i = 0; i < perDept; i++) {
         const capNumber = `TEST${String(counter).padStart(6, "0")}`;
         const firstName = FIRST_NAMES[(counter - 1) % FIRST_NAMES.length];
         const lastName =

@@ -20,7 +20,7 @@ import { SectionTitle } from "../ui/SectionTitle.jsx";
 import { Skeleton } from "../ui/Skeleton.jsx";
 import { StatusBadge } from "../ui/StatusBadge.jsx";
 import { TrackingId } from "../ui/TrackingId.jsx";
-import { formatGenderLabel } from "../../lib/staffFormatters.js";
+import { formatDepartmentLabel, formatGenderLabel } from "../../lib/staffFormatters.js";
 import { DocumentChecklist, resolveChecklistItems } from "./DocumentChecklist.jsx";
 
 function SegmentedStageBar({ currentStage, completed, stageName }) {
@@ -349,7 +349,7 @@ export function StudentJourneyView({
                     {student.name}
                   </h1>
                   <p className="text-sm text-muted break-words">
-                    {student.course}, {student.departmentName}
+                    {student.course}, {formatDepartmentLabel(student.departmentName)}
                   </p>
                 </div>
 
